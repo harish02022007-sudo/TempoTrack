@@ -315,47 +315,51 @@ export async function fetchV1AdminOverview(
 
 export interface AdminVehicleRow {
   id: string;
-  businessId: string;
+  ownerUserId: string | null;
   registrationNo: string;
   vehicleName: string;
+  vehicleType: string;
   fuelType: string;
   isActive: boolean;
-  assignedDriverName: string;
+  ownerName: string;
+  ownerPhone: string;
 }
 
 export async function fetchAdminVehicles(): Promise<AdminVehicleRow[]> {
   if (!supabase) return [];
-  const [vehRes, assignRes, profRes] = await Promise.all([
+  const [vehRes, profRes] = await Promise.all([
     supabase
       .from('vehicles')
-      .select('id, business_id, registration_no, vehicle_name, fuel_type, is_active')
+      .select('id, owner_user_id, registration_no, vehicle_name, vehicle_type, fuel_type, is_active')
       .is('deleted_at', null)
       .order('created_at', { ascending: false }),
-    supabase
-      .from('driver_vehicle_assignments')
-      .select('vehicle_id, driver_id')
-      .eq('is_active', true),
-    supabase.from('profiles').select('id, full_name'),
+    supabase.from('profiles').select('id, full_name, phone'),
   ]);
   if (vehRes.error) throw vehRes.error;
 
-  const profMap = new Map<string, string>();
-  for (const p of profRes.data ?? []) profMap.set(p.id as string, (p.full_name as string) || 'Driver');
-
-  const assignMap = new Map<string, string>();
-  for (const a of assignRes.data ?? []) {
-    assignMap.set(a.vehicle_id as string, profMap.get(a.driver_id as string) ?? 'Assigned');
+  const profMap = new Map<string, { name: string; phone: string }>();
+  for (const p of profRes.data ?? []) {
+    profMap.set(p.id as string, {
+      name: (p.full_name as string) || 'Driver',
+      phone: (p.phone as string) || '—',
+    });
   }
 
-  return (vehRes.data ?? []).map((v) => ({
-    id: v.id as string,
-    businessId: v.business_id as string,
-    registrationNo: v.registration_no as string,
-    vehicleName: v.vehicle_name as string,
-    fuelType: (v.fuel_type as string) ?? 'Diesel',
-    isActive: Boolean(v.is_active),
-    assignedDriverName: assignMap.get(v.id as string) ?? 'Unassigned',
-  }));
+  return (vehRes.data ?? []).map((v) => {
+    const ownerId = (v.owner_user_id as string | null) ?? null;
+    const owner = ownerId ? profMap.get(ownerId) : undefined;
+    return {
+      id: v.id as string,
+      ownerUserId: ownerId,
+      registrationNo: v.registration_no as string,
+      vehicleName: v.vehicle_name as string,
+      vehicleType: (v.vehicle_type as string) ?? 'Mini-Tempo',
+      fuelType: (v.fuel_type as string) ?? 'Diesel',
+      isActive: Boolean(v.is_active),
+      ownerName: owner?.name ?? 'Driver-managed (unlinked)',
+      ownerPhone: owner?.phone ?? '—',
+    };
+  });
 }
 
 export interface ActivityLogRow {

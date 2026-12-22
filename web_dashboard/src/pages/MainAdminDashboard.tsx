@@ -37,7 +37,7 @@ import type { UserRole } from '../types';
 import { downloadCSV } from '../utils/exports';
 import { formatINR } from '../utils/format';
 
-type AdminTab = 'overview' | 'businesses' | 'users' | 'sessions' | 'audit';
+type AdminTab = 'overview' | 'users' | 'sessions' | 'audit';
 
 const ROLE_COLORS: Record<UserRole, string> = {
   main_admin: '#2563EB',
@@ -49,7 +49,8 @@ export const MainAdminDashboard: React.FC = () => {
   const isDark = theme === 'dark';
 
   const [tab, setTab] = useState<AdminTab>('overview');
-  const [bizFilter, setBizFilter] = useState<'all' | 'company' | 'independent'>('all');
+  const [startDate, setStartDate] = useState(() => `${new Date().getFullYear()}-01-01`);
+  const [endDate, setEndDate] = useState(() => `${new Date().getFullYear()}-12-31`);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<PlatformOverviewData>({
@@ -71,12 +72,9 @@ export const MainAdminDashboard: React.FC = () => {
     setLoading(true);
     setError(null);
     try {
-      const now = new Date();
-      const start = `${now.getFullYear()}-01-01`;
-      const end = `${now.getFullYear()}-12-31`;
       const [live, liveAgg] = await Promise.all([
         fetchPlatformOverview(),
-        fetchV1AdminOverview(start, end).catch(() => null),
+        fetchV1AdminOverview(startDate, endDate).catch(() => null),
       ]);
       setData(live);
       setAgg(liveAgg);
@@ -91,7 +89,7 @@ export const MainAdminDashboard: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [startDate, endDate]);
 
   useEffect(() => {
     void loadData();
@@ -110,12 +108,6 @@ export const MainAdminDashboard: React.FC = () => {
   ].filter((d) => d.value > 0);
 
   const q = searchQuery.trim().toLowerCase();
-  const filteredBusinesses = data.businesses.filter((b) => {
-    if (bizFilter !== 'all' && b.businessType !== bizFilter) return false;
-    if (!q) return true;
-    return b.name.toLowerCase().includes(q) || b.location.toLowerCase().includes(q);
-  });
-
   const filteredUsers = data.users.filter((u) => {
     if (!q) return true;
     return (
@@ -181,7 +173,21 @@ export const MainAdminDashboard: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            type="date"
+            value={startDate}
+            onChange={(e) => setStartDate(e.target.value)}
+            aria-label="Start date"
+            className="h-9 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-medium dark:border-slate-600 dark:bg-navy-surface dark:text-slate-100"
+          />
+          <input
+            type="date"
+            value={endDate}
+            onChange={(e) => setEndDate(e.target.value)}
+            aria-label="End date"
+            className="h-9 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-medium dark:border-slate-600 dark:bg-navy-surface dark:text-slate-100"
+          />
           <button
             type="button"
             onClick={() => void loadData()}
@@ -246,7 +252,6 @@ export const MainAdminDashboard: React.FC = () => {
       <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3 dark:border-navy-border">
         {([
           { id: 'overview', label: t('ma_tab_overview') },
-          { id: 'businesses', label: `Workspaces (${data.businesses.length})` },
           { id: 'users', label: `Drivers & Admin (${data.users.length})` },
           { id: 'sessions', label: `${t('ma_tab_sessions')} (${data.sessions.length})` },
           { id: 'audit', label: `${t('ma_tab_audit')} (${data.auditLogs.length})` },
@@ -321,56 +326,6 @@ export const MainAdminDashboard: React.FC = () => {
                   <span className="font-bold text-ink-primary dark:text-white">{entry.value}</span>
                 </div>
               ))}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {tab === 'businesses' && (
-        <div className="space-y-4">
-          <div className="flex flex-wrap gap-2">
-            {([
-              { id: 'all', label: t('all') },
-              { id: 'company', label: t('ma_filter_company') },
-              { id: 'independent', label: t('ma_filter_indep') },
-            ] as const).map((f) => (
-              <button key={f.id} type="button" onClick={() => setBizFilter(f.id)} className={`rounded-full px-3 py-1 text-xs font-semibold ${bizFilter === f.id ? 'bg-brand-blue text-white' : 'border border-slate-200 bg-white text-ink-secondary dark:border-slate-600 dark:bg-navy-surface dark:text-slate-200'}`}>
-                {f.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-soft dark:border-navy-border dark:bg-navy-surface">
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[680px] text-left text-sm">
-                <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-ink-secondary dark:bg-navy-deep/70 dark:text-slate-300">
-                  <tr>
-                    <th className="px-5 py-3">{t('ma_col_workspace')}</th>
-                    <th className="px-4 py-3">{t('ma_col_vehicles')}</th>
-                    <th className="px-4 py-3">{t('ma_col_members')}</th>
-                    <th className="px-4 py-3 text-right">{t('col_revenue')}</th>
-                    <th className="px-4 py-3">{t('col_status')}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-navy-border">
-                  {filteredBusinesses.map((b) => (
-                    <tr key={b.id}>
-                      <td className="px-5 py-3.5">
-                        <p className="font-semibold text-ink-primary dark:text-white">{b.name}</p>
-                        <p className="text-xs text-ink-secondary dark:text-slate-300">{b.location}</p>
-                      </td>
-                      <td className="tabular-nums px-4 py-3.5">{b.vehicleCount}</td>
-                      <td className="tabular-nums px-4 py-3.5">{b.memberCount}</td>
-                      <td className="tabular-nums px-4 py-3.5 text-right font-semibold">{formatINR(b.tripRevenue)}</td>
-                      <td className="px-4 py-3.5">
-                        <span className={`text-xs font-semibold ${b.isActive ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
-                          {b.isActive ? t('active') : t('inactive')}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
             </div>
           </div>
         </div>

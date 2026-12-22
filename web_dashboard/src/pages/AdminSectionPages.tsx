@@ -107,7 +107,7 @@ export const DriversPage: React.FC = () => {
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-navy-border">
                 {drivers.map((d) => {
-                  const assigned = vehicles.filter((v) => v.assignedDriverName === d.fullName);
+                  const ownedVehicles = vehicles.filter((v) => v.ownerUserId === d.id);
                   return (
                     <tr key={d.id}>
                       <td className="px-5 py-3.5">
@@ -115,9 +115,9 @@ export const DriversPage: React.FC = () => {
                         <p className="text-xs text-ink-secondary dark:text-slate-300">{d.phone || t('ma_noPhone')}</p>
                       </td>
                       <td className="px-4 py-3.5 text-xs text-ink-secondary dark:text-slate-200">
-                        {assigned.length > 0
-                          ? assigned.map((v) => `${v.registrationNo} (${v.vehicleName})`).join(', ')
-                          : 'Managed by driver'}
+                        {ownedVehicles.length > 0
+                          ? ownedVehicles.map((v) => `${v.registrationNo} (${v.vehicleName})`).join(', ')
+                          : 'No linked vehicle yet'}
                       </td>
                       <td className="px-4 py-3.5">
                         <span className={`text-xs font-semibold ${d.isActive ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
@@ -233,7 +233,7 @@ export const VehiclesPage: React.FC = () => {
             <div key={v.id} className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-soft dark:border-navy-border dark:bg-navy-surface">
               <p className="text-xs font-semibold uppercase tracking-wider text-brand-blue dark:text-brand-cyan">{v.registrationNo}</p>
               <h3 className="mt-1 text-base font-bold text-ink-primary dark:text-white">{v.vehicleName}</h3>
-              <p className="mt-2 text-xs text-ink-secondary dark:text-slate-300">Fuel: {v.fuelType} • Driver: {v.assignedDriverName}</p>
+              <p className="mt-2 text-xs text-ink-secondary dark:text-slate-300">Type: {v.vehicleType} • Fuel: {v.fuelType} • Owner: {v.ownerName}</p>
               <p className={`mt-2 text-xs font-semibold ${v.isActive ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
                 {v.isActive ? t('active') : t('inactive')}
               </p>
@@ -528,6 +528,7 @@ export const SyncStatusPage: React.FC = () => {
 export const SupportPage: React.FC = () => {
   const { t, notify } = useApp();
   const [tickets, setTickets] = useState<SupportTicketRow[]>([]);
+  const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -547,10 +548,10 @@ export const SupportPage: React.FC = () => {
     void load();
   }, []);
 
-  const updateStatus = async (id: string, status: SupportTicketRow['status']) => {
+  const updateStatus = async (id: string, status: SupportTicketRow['status'], reply?: string) => {
     try {
-      await updateSupportTicketStatus(id, status);
-      notify(`Ticket marked ${status}.`, 'success');
+      await updateSupportTicketStatus(id, status, reply);
+      notify(`Ticket updated (${status}).`, 'success');
       await load();
     } catch (err) {
       notify(extractMsg(err, 'Failed to update ticket.'), 'warning');
@@ -592,6 +593,27 @@ export const SupportPage: React.FC = () => {
                 </select>
               </div>
               <p className="mt-1 text-sm text-ink-secondary dark:text-slate-200">{tk.message}</p>
+              {tk.adminReply && (
+                <p className="mt-2 rounded-lg bg-slate-50 px-3 py-2 text-xs text-ink-primary dark:bg-navy-deep dark:text-slate-200">
+                  <strong>Admin reply:</strong> {tk.adminReply}
+                </p>
+              )}
+              <div className="mt-3 flex gap-2">
+                <input
+                  type="text"
+                  value={replyDrafts[tk.id] ?? ''}
+                  onChange={(e) => setReplyDrafts((prev) => ({ ...prev, [tk.id]: e.target.value }))}
+                  placeholder="Write admin reply..."
+                  className="flex-1 rounded-lg border border-slate-200 px-3 py-1.5 text-xs dark:border-slate-600 dark:bg-navy-deep dark:text-white"
+                />
+                <button
+                  type="button"
+                  onClick={() => void updateStatus(tk.id, tk.status, replyDrafts[tk.id] ?? tk.adminReply ?? '')}
+                  className="rounded-lg bg-brand-blue px-3 py-1.5 text-xs font-semibold text-white"
+                >
+                  Save Reply
+                </button>
+              </div>
               <p className="mt-2 text-[11px] text-ink-secondary dark:text-slate-400">{new Date(tk.createdAt).toLocaleString('en-IN')}</p>
             </div>
           ))}
