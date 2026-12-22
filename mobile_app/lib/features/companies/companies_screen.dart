@@ -1,0 +1,118 @@
+import 'package:flutter/material.dart';
+import '../../core/database/app_store.dart';
+import '../../core/localization/app_strings.dart';
+import '../../core/theme/app_theme.dart';
+
+class CompaniesScreen extends StatelessWidget {
+  const CompaniesScreen({super.key});
+
+  void _openAddCompany(BuildContext context, AppStore store, bool isTamil) {
+    final nameCtrl = TextEditingController();
+    final contactCtrl = TextEditingController();
+    final phoneCtrl = TextEditingController();
+    final locCtrl = TextEditingController();
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) => Padding(
+        padding: EdgeInsets.fromLTRB(20, 4, 20, MediaQuery.viewInsetsOf(ctx).bottom + 20),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(isTamil ? 'புதிய நிறுவனம்' : 'Add Company',
+                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 12),
+              TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Company Name')),
+              const SizedBox(height: 10),
+              TextField(controller: contactCtrl, decoration: const InputDecoration(labelText: 'Contact Person')),
+              const SizedBox(height: 10),
+              TextField(
+                controller: phoneCtrl,
+                keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(labelText: 'Phone Number'),
+              ),
+              const SizedBox(height: 10),
+              TextField(controller: locCtrl, decoration: const InputDecoration(labelText: 'Location')),
+              const SizedBox(height: 14),
+              ElevatedButton(
+                onPressed: () {
+                  try {
+                    store.addCompany(
+                      name: nameCtrl.text,
+                      contactPerson: contactCtrl.text,
+                      phone: phoneCtrl.text,
+                      location: locCtrl.text,
+                    );
+                    Navigator.of(ctx).pop();
+                  } on ArgumentError catch (e) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(backgroundColor: AppColors.danger, content: Text(e.message.toString())),
+                    );
+                  }
+                },
+                child: Text(isTamil ? 'நிறுவனம் சேமி' : 'Save Company'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scope = AppStringsScope.of(context);
+    final s = scope.strings;
+    final store = scope.store;
+
+    return AnimatedBuilder(
+      animation: store,
+      builder: (context, _) => Scaffold(
+        appBar: AppBar(title: Text(s.companies)),
+        floatingActionButton: FloatingActionButton.extended(
+          onPressed: () => _openAddCompany(context, store, s.isTamil),
+          icon: const Icon(Icons.add_rounded),
+          label: Text(s.isTamil ? 'சேர்' : 'Add'),
+        ),
+        body: ListView.builder(
+          padding: const EdgeInsets.all(16),
+          itemCount: store.companies.length,
+          itemBuilder: (context, index) {
+            final c = store.companies[index];
+            final pending = store.pendingForCompany(c.id);
+            return Card(
+              margin: const EdgeInsets.only(bottom: 10),
+              child: ListTile(
+                leading: const Icon(Icons.business_rounded, color: AppColors.cyanAccent),
+                title: Text(c.name, style: const TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: Text('${c.location}\n${c.contactPerson} • ${c.phone}'),
+                isThreeLine: true,
+                trailing: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      '₹${pending.toStringAsFixed(0)}',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        color: pending > 0 ? AppColors.danger : AppColors.success,
+                      ),
+                    ),
+                    Text(
+                      pending > 0 ? (s.isTamil ? 'நிலுவை' : 'Pending') : (s.isTamil ? 'தீர்ந்தது' : 'Settled'),
+                      style: const TextStyle(fontSize: 11, color: AppColors.secondaryText),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}

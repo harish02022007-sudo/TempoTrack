@@ -1,0 +1,563 @@
+import React, { useEffect, useState } from 'react';
+import { Activity, Clock, Download, History, Megaphone, MessageSquare, RefreshCw, ShieldCheck, Truck, Users } from 'lucide-react';
+import { useApp } from '../context/AppContext';
+import { EmptyState } from '../components/ui/EmptyState';
+import {
+  adminToggleUserActive,
+  createAnnouncement,
+  fetchActivityLogs,
+  fetchAdminVehicles,
+  fetchAnnouncements,
+  fetchPlatformOverview,
+  fetchSupportTickets,
+  updateSupportTicketStatus,
+  type ActivityLogRow,
+  type AdminVehicleRow,
+  type AnnouncementRow,
+  type PlatformAuditRow,
+  type PlatformSessionRow,
+  type PlatformUserRow,
+  type SupportTicketRow,
+} from '../services/mainAdminService';
+import { downloadCSV } from '../utils/exports';
+
+function extractMsg(err: unknown, fallback: string): string {
+  if (err instanceof Error) return err.message;
+  if (typeof err === 'object' && err !== null && 'message' in err) {
+    return String((err as { message: unknown }).message);
+  }
+  return fallback;
+}
+
+export const DriversPage: React.FC = () => {
+  const { t, notify } = useApp();
+  const [drivers, setDrivers] = useState<PlatformUserRow[]>([]);
+  const [vehicles, setVehicles] = useState<AdminVehicleRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [ov, veh] = await Promise.all([fetchPlatformOverview(), fetchAdminVehicles()]);
+      setDrivers(ov.users.filter((u) => u.platformRole === 'driver'));
+      setVehicles(veh);
+    } catch (err) {
+      setError(extractMsg(err, 'Failed to load drivers.'));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void load();
+  }, []);
+
+  const handleToggle = async (driverId: string, nextActive: boolean) => {
+    try {
+      await adminToggleUserActive(driverId, nextActive);
+      notify(nextActive ? t('active') : t('inactive'), 'success');
+      await load();
+    } catch (err) {
+      notify(extractMsg(err, 'Failed to update status.'), 'warning');
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="flex items-center gap-2 text-2xl font-bold text-ink-primary dark:text-white">
+            <Users className="h-6 w-6 text-brand-cyan" />
+            {t('nav_drivers')}
+          </h1>
+          <p className="mt-1 text-sm text-ink-secondary dark:text-slate-300">{t('liveSupabase')}</p>
+        </div>
+        <button type="button" onClick={() => void load()} className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-ink-primary dark:border-slate-600 dark:bg-navy-surface dark:text-slate-100">
+          <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+          {t('refresh')}
+        </button>
+      </div>
+
+      {error && <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-200">{error}</div>}
+
+      {drivers.length === 0 ? (
+        <EmptyState title={loading ? 'Loading drivers...' : t('emptyTitle')} description={t('emptyDesc')} />
+      ) : (
+        <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-soft dark:border-navy-border dark:bg-navy-surface">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[740px] text-left text-sm">
+              <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-ink-secondary dark:bg-navy-deep/70 dark:text-slate-300">
+                <tr>
+                  <th className="px-5 py-3">{t('ma_col_user')}</th>
+                  <th className="px-4 py-3">Assigned Vehicle (Read-only)</th>
+                  <th className="px-4 py-3">{t('col_status')}</th>
+                  <th className="px-4 py-3 text-right">{t('ma_col_action')}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-navy-border">
+                {drivers.map((d) => {
+                  const assigned = vehicles.filter((v) => v.assignedDriverName === d.fullName);
+                  return (
+                    <tr key={d.id}>
+                      <td className="px-5 py-3.5">
+                        <p className="font-semibold text-ink-primary dark:text-white">{d.fullName}</p>
+                        <p className="text-xs text-ink-secondary dark:text-slate-300">{d.phone || t('ma_noPhone')}</p>
+                      </td>
+                      <td className="px-4 py-3.5 text-xs text-ink-secondary dark:text-slate-200">
+                        {assigned.length > 0
+                          ? assigned.map((v) => `${v.registrationNo} (${v.vehicleName})`).join(', ')
+                          : 'Managed by driver'}
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <span className={`text-xs font-semibold ${d.isActive ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
+                          {d.isActive ? t('active') : t('inactive')}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3.5 text-right">
+                        <button type="button" onClick={() => void handleToggle(d.id, !d.isActive)} className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold text-ink-primary dark:border-slate-600 dark:text-slate-100">
+                          {d.isActive ? 'Suspend' : 'Reactivate'}
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export const VehiclesPage: React.FC = () => {
+  const { t } = useApp();
+  const [vehicles, setVehicles] = useState<AdminVehicleRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      setVehicles(await fetchAdminVehicles());
+    } catch (err) {
+      setError(extractMsg(err, 'Failed to load vehicles.'));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void load();
+  }, []);
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="flex items-center gap-2 text-2xl font-bold text-ink-primary dark:text-white">
+            <Truck className="h-6 w-6 text-brand-blue" />
+            {t('nav_vehicles')}
+          </h1>
+          <p className="mt-1 text-sm text-ink-secondary dark:text-slate-300">{t('liveSupabase')}</p>
+        </div>
+        <button type="button" onClick={() => void load()} className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-ink-primary dark:border-slate-600 dark:bg-navy-surface dark:text-slate-100">
+          <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+          {t('refresh')}
+        </button>
+      </div>
+
+      {error && <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-200">{error}</div>}
+
+      {vehicles.length === 0 ? (
+        <EmptyState title={loading ? 'Loading vehicles...' : t('emptyTitle')} description={t('emptyDesc')} />
+      ) : (
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {vehicles.map((v) => (
+            <div key={v.id} className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-soft dark:border-navy-border dark:bg-navy-surface">
+              <p className="text-xs font-semibold uppercase tracking-wider text-brand-blue dark:text-brand-cyan">{v.registrationNo}</p>
+              <h3 className="mt-1 text-base font-bold text-ink-primary dark:text-white">{v.vehicleName}</h3>
+              <p className="mt-2 text-xs text-ink-secondary dark:text-slate-300">Fuel: {v.fuelType} • Driver: {v.assignedDriverName}</p>
+              <p className={`mt-2 text-xs font-semibold ${v.isActive ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
+                {v.isActive ? t('active') : t('inactive')}
+              </p>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
+
+export const ActivityPage: React.FC = () => {
+  const { t } = useApp();
+  const [logs, setLogs] = useState<ActivityLogRow[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const load = async () => {
+    setLoading(true);
+    try {
+      setLogs(await fetchActivityLogs());
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void load();
+  }, []);
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <h1 className="flex items-center gap-2 text-2xl font-bold text-ink-primary dark:text-white">
+          <Activity className="h-6 w-6 text-brand-teal" />
+          {t('nav_activity')}
+        </h1>
+        <button type="button" onClick={() => void load()} className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-ink-primary dark:border-slate-600 dark:bg-navy-surface dark:text-slate-100">
+          <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+          {t('refresh')}
+        </button>
+      </div>
+      {logs.length === 0 ? (
+        <EmptyState title={loading ? 'Loading activity...' : t('emptyTitle')} description={t('emptyDesc')} />
+      ) : (
+        <div className="space-y-2">
+          {logs.map((l) => (
+            <div key={l.id} className="rounded-xl border border-slate-200 bg-white p-4 dark:border-navy-border dark:bg-navy-surface">
+              <p className="text-sm font-semibold text-ink-primary dark:text-white">{l.eventType}</p>
+              <p className="text-xs text-ink-secondary dark:text-slate-300">{l.description}</p>
+              <p className="mt-1 text-[11px] text-ink-secondary dark:text-slate-400">{new Date(l.createdAt).toLocaleString('en-IN')}</p>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
+
+export const SessionsPage: React.FC = () => {
+  const { t } = useApp();
+  const [sessions, setSessions] = useState<PlatformSessionRow[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const load = async () => {
+    setLoading(true);
+    try {
+      const ov = await fetchPlatformOverview();
+      setSessions(ov.sessions);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void load();
+  }, []);
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <h1 className="flex items-center gap-2 text-2xl font-bold text-ink-primary dark:text-white">
+          <Clock className="h-6 w-6 text-brand-blue" />
+          {t('nav_sessions')}
+        </h1>
+        <button type="button" onClick={() => void load()} className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-ink-primary dark:border-slate-600 dark:bg-navy-surface dark:text-slate-100">
+          <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+          {t('refresh')}
+        </button>
+      </div>
+      {sessions.length === 0 ? (
+        <EmptyState title={loading ? 'Loading sessions...' : t('emptyTitle')} description={t('ma_kpi_sessionsSub')} />
+      ) : (
+        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-soft dark:border-navy-border dark:bg-navy-surface">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[600px] text-left text-sm">
+              <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-ink-secondary dark:bg-navy-deep/70 dark:text-slate-300">
+                <tr>
+                  <th className="px-5 py-3">{t('ma_col_user')}</th>
+                  <th className="px-4 py-3">{t('ma_col_client')}</th>
+                  <th className="px-4 py-3">{t('ma_col_loginTime')}</th>
+                  <th className="px-4 py-3">{t('col_status')}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-navy-border">
+                {sessions.map((s) => (
+                  <tr key={s.id}>
+                    <td className="px-5 py-3 font-semibold text-ink-primary dark:text-white">{s.userName}</td>
+                    <td className="px-4 py-3 text-xs text-ink-secondary dark:text-slate-200">{s.userAgent}</td>
+                    <td className="px-4 py-3 text-xs text-ink-secondary dark:text-slate-200">{new Date(s.loginAt).toLocaleString('en-IN')}</td>
+                    <td className="px-4 py-3 text-xs font-semibold">{s.isActive ? t('active') : t('ma_signedOut')}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export const AuditHistoryPage: React.FC = () => {
+  const { t, notify } = useApp();
+  const [logs, setLogs] = useState<PlatformAuditRow[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const load = async () => {
+    setLoading(true);
+    try {
+      const ov = await fetchPlatformOverview();
+      setLogs(ov.auditLogs);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void load();
+  }, []);
+
+  const exportCsv = () => {
+    downloadCSV(
+      `tempotrack-audit-${new Date().toISOString().slice(0, 10)}.csv`,
+      ['Time', 'Action', 'Entity', 'Entity ID', 'Summary'],
+      logs.map((a) => [a.createdAt, a.action, a.entityType, a.entityId, a.summary])
+    );
+    notify(`Exported ${logs.length} audit log(s).`, 'success');
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="flex items-center gap-2 text-2xl font-bold text-ink-primary dark:text-white">
+          <History className="h-6 w-6 text-rose-500" />
+          {t('nav_audit')}
+        </h1>
+        <div className="flex gap-2">
+          <button type="button" onClick={() => void load()} className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-ink-primary dark:border-slate-600 dark:bg-navy-surface dark:text-slate-100">
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+            {t('refresh')}
+          </button>
+          <button type="button" onClick={exportCsv} className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-ink-primary dark:border-slate-600 dark:bg-navy-surface dark:text-slate-100">
+            <Download className="h-3.5 w-3.5 text-brand-blue dark:text-brand-cyan" />
+            {t('ma_exportAudit')}
+          </button>
+        </div>
+      </div>
+      {logs.length === 0 ? (
+        <EmptyState title={loading ? 'Loading audit logs...' : t('emptyTitle')} description={t('ma_kpi_auditSub')} />
+      ) : (
+        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-soft dark:border-navy-border dark:bg-navy-surface">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[700px] text-left text-sm">
+              <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-ink-secondary dark:bg-navy-deep/70 dark:text-slate-300">
+                <tr>
+                  <th className="px-5 py-3">{t('ma_col_time')}</th>
+                  <th className="px-4 py-3">{t('ma_col_action')}</th>
+                  <th className="px-4 py-3">{t('ma_col_entity')}</th>
+                  <th className="px-4 py-3">{t('ma_col_details')}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-navy-border">
+                {logs.map((a) => (
+                  <tr key={a.id}>
+                    <td className="whitespace-nowrap px-5 py-3 text-xs text-ink-secondary dark:text-slate-200">{new Date(a.createdAt).toLocaleString('en-IN')}</td>
+                    <td className="px-4 py-3"><span className="rounded-md bg-blue-50 px-2 py-0.5 text-[11px] font-bold text-blue-700 dark:bg-blue-500/20 dark:text-blue-200">{a.action}</span></td>
+                    <td className="px-4 py-3 font-medium text-ink-primary dark:text-white">{a.entityType}</td>
+                    <td className="max-w-xs truncate px-4 py-3 font-mono text-[11px] text-ink-secondary dark:text-slate-300">{a.summary || a.entityId}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export const SyncStatusPage: React.FC = () => {
+  const { t, lastRefreshedAt } = useApp();
+  return (
+    <div className="space-y-6">
+      <h1 className="flex items-center gap-2 text-2xl font-bold text-ink-primary dark:text-white">
+        <RefreshCw className="h-6 w-6 text-brand-teal" />
+        {t('nav_sync')}
+      </h1>
+      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-soft dark:border-navy-border dark:bg-navy-surface">
+        <div className="flex items-center gap-3">
+          <ShieldCheck className="h-6 w-6 text-emerald-500" />
+          <div>
+            <p className="font-bold text-ink-primary dark:text-white">{t('liveSupabase')}</p>
+            <p className="text-xs text-ink-secondary dark:text-slate-300">
+              Last session sync: {lastRefreshedAt.toLocaleString('en-IN')}
+            </p>
+          </div>
+        </div>
+        <p className="mt-4 text-xs text-ink-secondary dark:text-slate-300">
+          Mobile Android clients use UUID v4 Outbox queuing with retry tracking and version-based conflict detection. Direct on-device `supabase_flutter` sync activates in the Android integration step.
+        </p>
+      </div>
+    </div>
+  );
+};
+
+export const SupportPage: React.FC = () => {
+  const { t, notify } = useApp();
+  const [tickets, setTickets] = useState<SupportTicketRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      setTickets(await fetchSupportTickets());
+    } catch (err) {
+      setError(extractMsg(err, 'Failed to load support tickets.'));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void load();
+  }, []);
+
+  const updateStatus = async (id: string, status: SupportTicketRow['status']) => {
+    try {
+      await updateSupportTicketStatus(id, status);
+      notify(`Ticket marked ${status}.`, 'success');
+      await load();
+    } catch (err) {
+      notify(extractMsg(err, 'Failed to update ticket.'), 'warning');
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <h1 className="flex items-center gap-2 text-2xl font-bold text-ink-primary dark:text-white">
+          <MessageSquare className="h-6 w-6 text-brand-cyan" />
+          {t('nav_support')}
+        </h1>
+        <button type="button" onClick={() => void load()} className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-ink-primary dark:border-slate-600 dark:bg-navy-surface dark:text-slate-100">
+          <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+          {t('refresh')}
+        </button>
+      </div>
+
+      {error && <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-200">{error}</div>}
+
+      {tickets.length === 0 ? (
+        <EmptyState title={loading ? 'Loading tickets...' : 'No support tickets yet'} description="Driver feedback and support requests appear here." />
+      ) : (
+        <div className="space-y-3">
+          {tickets.map((tk) => (
+            <div key={tk.id} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-soft dark:border-navy-border dark:bg-navy-surface">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-bold text-ink-primary dark:text-white">{tk.subject}</p>
+                <select
+                  value={tk.status}
+                  onChange={(e) => void updateStatus(tk.id, e.target.value as SupportTicketRow['status'])}
+                  className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold dark:border-slate-600 dark:bg-navy-deep dark:text-slate-100"
+                >
+                  <option value="open">Open</option>
+                  <option value="in_progress">In Progress</option>
+                  <option value="resolved">Resolved</option>
+                  <option value="closed">Closed</option>
+                </select>
+              </div>
+              <p className="mt-1 text-sm text-ink-secondary dark:text-slate-200">{tk.message}</p>
+              <p className="mt-2 text-[11px] text-ink-secondary dark:text-slate-400">{new Date(tk.createdAt).toLocaleString('en-IN')}</p>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
+
+export const AnnouncementsPage: React.FC = () => {
+  const { t, notify } = useApp();
+  const [items, setItems] = useState<AnnouncementRow[]>([]);
+  const [title, setTitle] = useState('');
+  const [body, setBody] = useState('');
+  const [audience, setAudience] = useState<'all' | 'drivers'>('drivers');
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+
+  const load = async () => {
+    setLoading(true);
+    try {
+      setItems(await fetchAnnouncements());
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void load();
+  }, []);
+
+  const handlePublish = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!title.trim() || !body.trim()) return;
+    setSaving(true);
+    try {
+      await createAnnouncement(title, body, audience);
+      setTitle('');
+      setBody('');
+      notify('Announcement published!', 'success');
+      await load();
+    } catch (err) {
+      notify(extractMsg(err, 'Failed to publish announcement.'), 'warning');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <h1 className="flex items-center gap-2 text-2xl font-bold text-ink-primary dark:text-white">
+        <Megaphone className="h-6 w-6 text-brand-blue dark:text-brand-cyan" />
+        {t('nav_announcements')}
+      </h1>
+
+      <form onSubmit={handlePublish} className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-soft dark:border-navy-border dark:bg-navy-surface">
+        <input type="text" required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Announcement title" className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm dark:border-slate-600 dark:bg-navy-deep dark:text-white" />
+        <textarea required rows={3} value={body} onChange={(e) => setBody(e.target.value)} placeholder="Message for drivers..." className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm dark:border-slate-600 dark:bg-navy-deep dark:text-white" />
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <select value={audience} onChange={(e) => setAudience(e.target.value as 'all' | 'drivers')} className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold dark:border-slate-600 dark:bg-navy-deep dark:text-white">
+            <option value="drivers">Drivers</option>
+            <option value="all">All Users</option>
+          </select>
+          <button type="submit" disabled={saving} className="rounded-xl bg-brand-blue px-4 py-2 text-xs font-semibold text-white">
+            {saving ? 'Publishing...' : 'Publish Announcement'}
+          </button>
+        </div>
+      </form>
+
+      {items.length === 0 ? (
+        <EmptyState title={loading ? 'Loading...' : 'No announcements yet'} description="Published platform announcements appear here." />
+      ) : (
+        <div className="space-y-3">
+          {items.map((a) => (
+            <div key={a.id} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-soft dark:border-navy-border dark:bg-navy-surface">
+              <div className="flex items-center justify-between gap-2">
+                <p className="font-bold text-ink-primary dark:text-white">{a.title}</p>
+                <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] font-semibold text-blue-700 dark:bg-blue-500/20 dark:text-blue-200">{a.audience}</span>
+              </div>
+              <p className="mt-1 text-sm text-ink-secondary dark:text-slate-200">{a.body}</p>
+              <p className="mt-2 text-[11px] text-ink-secondary dark:text-slate-400">{new Date(a.createdAt).toLocaleString('en-IN')}</p>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};

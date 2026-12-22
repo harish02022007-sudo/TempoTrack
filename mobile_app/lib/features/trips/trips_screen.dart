@@ -1,0 +1,258 @@
+import 'package:flutter/material.dart';
+import '../../core/database/app_store.dart';
+import '../../core/localization/app_strings.dart';
+import '../../core/models/business_models.dart';
+import '../../core/theme/app_theme.dart';
+
+class TripsScreen extends StatefulWidget {
+  const TripsScreen({super.key});
+
+  @override
+  State<TripsScreen> createState() => _TripsScreenState();
+}
+
+class _TripsScreenState extends State<TripsScreen> {
+  String _query = '';
+  TripStatus? _statusFilter;
+
+  void _openTripDetails(BuildContext context, AppStore store, TripRecord trip, bool isTamil) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) => AnimatedBuilder(
+        animation: store,
+        builder: (context, _) {
+          final paid = store.paidForTrip(trip.id);
+          final balance = store.balanceForTrip(trip);
+          final tripPayments = store.payments.where((p) => p.tripId == trip.id).toList();
+
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(trip.tripCode, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+                        Chip(
+                          label: Text(
+                            trip.syncStatus == SyncStatus.synced
+                                ? (isTamil ? 'ஒத்திசைந்தது' : 'Synced')
+                                : (isTamil ? 'நிலுவையில்' : 'Pending Sync'),
+                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+                          ),
+                          visualDensity: VisualDensity.compact,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text('${trip.pickupCompanyName} → ${trip.destinationCompanyName}',
+                        style: const TextStyle(fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 4),
+                    Text('${trip.distanceKm.toStringAsFixed(0)} km • Status: ${trip.status.labelLocalized(isTamil)}',
+                        style: const TextStyle(fontSize: 12, color: AppColors.secondaryText)),
+                    const Divider(height: 24),
+                    Text(isTamil ? 'சரக்கு விவரம்' : 'Goods Items',
+                        style: const TextStyle(fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 8),
+                    ...trip.items.map(
+                      (item) => Padding(
+                        padding: const EdgeInsets.only(bottom: 4),
+                        child: Text('• ${item.itemName} — ${item.quantity} ${item.unit}'),
+                      ),
+                    ),
+                    const Divider(height: 24),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        _AmtBlock(label: isTamil ? 'வருவாய்' : 'Revenue', value: '₹${trip.totalRevenue.toStringAsFixed(0)}'),
+                        _AmtBlock(label: isTamil ? 'பெற்றது' : 'Paid', value: '₹${paid.toStringAsFixed(0)}', color: AppColors.success),
+                        _AmtBlock(
+                          label: isTamil ? 'நிலுவை' : 'Balance',
+                          value: '₹${balance.toStringAsFixed(0)}',
+                          color: balance > 0 ? AppColors.danger : AppColors.success,
+                        ),
+                      ],
+                    ),
+                    if (tripPayments.isNotEmpty) ...[
+                      const SizedBox(height: 16),
+                      Text(isTamil ? 'கட்டண வரலாறு' : 'Payment History',
+                          style: const TextStyle(fontWeight: FontWeight.w700)),
+                      const SizedBox(height: 6),
+                      ...tripPayments.map(
+                        (p) => Text('• ₹${p.amount.toStringAsFixed(0)} (${p.method.label})'),
+                      ),
+                    ],
+                    const SizedBox(height: 18),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton(
+                        onPressed: () => Navigator.of(ctx).pop(),
+                        child: Text(isTamil ? 'மூடு' : 'Close'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scope = AppStringsScope.of(context);
+    final s = scope.strings;
+    final store = scope.store;
+
+    return AnimatedBuilder(
+      animation: store,
+      builder: (context, _) {
+        final q = _query.trim().toLowerCase();
+        final list = store.trips.where((t) {
+          if (_statusFilter != null && t.status != _statusFilter) return false;
+          if (q.isEmpty) return true;
+          return t.tripCode.toLowerCase().contains(q) ||
+              t.pickupCompanyName.toLowerCase().contains(q) ||
+              t.destinationCompanyName.toLowerCase().contains(q) ||
+              t.items.any((i) => i.itemName.toLowerCase().contains(q));
+        }).toList();
+
+        return Scaffold(
+          appBar: AppBar(title: Text('${s.navTrips} (${list.length})')),
+          body: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                child: TextField(
+                  onChanged: (v) => setState(() => _query = v),
+                  decoration: InputDecoration(
+                    hintText: s.isTamil ? 'பயணம் / நிறுவனம் / சரக்கு தேடு...' : 'Search trip, company, goods...',
+                    prefixIcon: const Icon(Icons.search_rounded),
+                    isDense: true,
+                  ),
+                ),
+              ),
+              SizedBox(
+                height: 44,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ChoiceChip(
+                        label: Text(s.isTamil ? 'அனைத்தும்' : 'All'),
+                        selected: _statusFilter == null,
+                        onSelected: (_) => setState(() => _statusFilter = null),
+                      ),
+                    ),
+                    ...TripStatus.values.map(
+                      (st) => Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ChoiceChip(
+                          label: Text(st.labelLocalized(s.isTamil)),
+                          selected: _statusFilter == st,
+                          onSelected: (_) => setState(() => _statusFilter = st),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 6),
+              Expanded(
+                child: list.isEmpty
+                    ? Center(
+                        child: Text(
+                          s.isTamil ? 'பயணங்கள் இல்லை' : 'No matching trips found',
+                          style: const TextStyle(color: AppColors.secondaryText),
+                        ),
+                      )
+                    : ListView.builder(
+                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                        itemCount: list.length,
+                        itemBuilder: (context, index) {
+                          final trip = list[index];
+                          final balance = store.balanceForTrip(trip);
+                          return Card(
+                            margin: const EdgeInsets.only(bottom: 10),
+                            child: ListTile(
+                              onTap: () => _openTripDetails(context, store, trip, s.isTamil),
+                              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                              title: Text(
+                                '${trip.pickupCompanyName} → ${trip.destinationCompanyName}',
+                                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              subtitle: Padding(
+                                padding: const EdgeInsets.only(top: 4),
+                                child: Text(
+                                  '${trip.tripCode} • ${trip.items.length} item(s) • ${trip.distanceKm.toStringAsFixed(0)} km',
+                                  style: const TextStyle(fontSize: 12),
+                                ),
+                              ),
+                              trailing: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  Text(
+                                    '₹${trip.totalRevenue.toStringAsFixed(0)}',
+                                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    balance > 0
+                                        ? (s.isTamil ? 'நிலுவை ₹${balance.toStringAsFixed(0)}' : 'Due ₹${balance.toStringAsFixed(0)}')
+                                        : (trip.syncStatus == SyncStatus.synced ? 'Synced' : 'Pending'),
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600,
+                                      color: balance > 0
+                                          ? AppColors.danger
+                                          : (trip.syncStatus == SyncStatus.synced
+                                              ? AppColors.tealAccent
+                                              : AppColors.warning),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _AmtBlock extends StatelessWidget {
+  final String label;
+  final String value;
+  final Color? color;
+  const _AmtBlock({required this.label, required this.value, this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: const TextStyle(fontSize: 11, color: AppColors.secondaryText)),
+        const SizedBox(height: 2),
+        Text(value, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: color)),
+      ],
+    );
+  }
+}

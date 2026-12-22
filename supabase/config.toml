@@ -1,0 +1,24 @@
+# TempoTrack — Supabase Local Configuration
+# Used by Supabase CLI (optional for local testing; cloud setup uses Supabase Free Dashboard).
+
+project_id = "tempotrack"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public", "storage"]
+max_rows = 1000
+
+[db]
+port = 54322
+major_version = 15
+
+[auth]
+enabled = true
+site_url = "http://localhost:5173"
+additional_redirect_urls = ["http://localhost:5173"]
+enable_signup = true
+
+[storage]
+enabled = true
+file_size_limit = "5MiB"

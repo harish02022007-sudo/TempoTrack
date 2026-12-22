@@ -1,0 +1,87 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    font-family: 'Inter', 'Noto Sans Tamil', system-ui, -apple-system, sans-serif;
+    color-scheme: light;
+  }
+
+  html.dark {
+    color-scheme: dark;
+  }
+
+  * {
+    @apply border-slate-200 dark:border-navy-border;
+  }
+
+  body {
+    @apply bg-surface-light text-ink-primary dark:bg-navy-deep dark:text-slate-100;
+  }
+
+  /* Guarantee readable text in dark mode across all native controls */
+  html.dark h1,
+  html.dark h2,
+  html.dark h3,
+  html.dark h4,
+  html.dark strong,
+  html.dark th {
+    color: #f8fafc;
+  }
+
+  html.dark td {
+    color: #e2e8f0;
+  }
+
+  html.dark input,
+  html.dark select,
+  html.dark textarea {
+    color: #f8fafc;
+    background-color: #0b1220;
+  }
+
+  html.dark input::placeholder,
+  html.dark textarea::placeholder {
+    color: #94a3b8;
+  }
+
+  select option {
+    background-color: #ffffff;
+    color: #172033;
+  }
+
+  html.dark select option {
+    background-color: #111c2e;
+    color: #f8fafc;
+  }
+}
+
+/* Override ink utility tokens automatically inside dark mode so no label can turn dark-on-dark */
+html.dark .text-ink-primary {
+  color: #f1f5f9;
+}
+
+html.dark .text-ink-secondary {
+  color: #cbd5e1;
+}
+
+/* Custom slim scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.35);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.55);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
