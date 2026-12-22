@@ -74,7 +74,7 @@ export const MainAdminDashboard: React.FC = () => {
     try {
       const [live, liveAgg] = await Promise.all([
         fetchPlatformOverview(),
-        fetchV1AdminOverview(startDate, endDate).catch(() => null),
+        fetchV1AdminOverview(startDate, endDate),
       ]);
       setData(live);
       setAgg(liveAgg);
@@ -275,22 +275,36 @@ export const MainAdminDashboard: React.FC = () => {
         <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
           <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-soft dark:border-navy-border dark:bg-navy-surface xl:col-span-2">
             <h2 className="text-base font-bold text-ink-primary dark:text-white">
-              Driver-Reported Transport Revenue (Platform-Monitored)
+              Driver-Reported Financial Summary (DB Aggregate)
             </h2>
             <p className="mt-0.5 text-xs text-ink-secondary dark:text-slate-300">
-              Platform-monitored user data — NOT TempoTrack company income.
+              Platform-monitored driver figures — NOT TempoTrack company income.
             </p>
             <div className="mt-4 h-72">
-              {data.businesses.length === 0 ? (
-                <EmptyState title={t('emptyTitle')} description={t('emptyDesc')} />
+              {!agg ? (
+                <EmptyState
+                  title={loading ? 'Loading aggregates...' : 'Aggregates unavailable'}
+                  description={error ?? 'No database aggregate returned for the selected date range.'}
+                />
               ) : (
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={data.businesses} margin={{ top: 10, right: 16, left: 0, bottom: 0 }}>
+                  <BarChart
+                    data={[
+                      { label: 'Revenue', value: agg.revenueEarned },
+                      { label: 'Collected', value: agg.cashCollected },
+                      { label: 'Outstanding', value: agg.outstandingPayments },
+                      { label: 'Diesel', value: agg.dieselPurchases },
+                      { label: 'Maint.', value: agg.maintenanceExpenses },
+                      { label: 'Other Exp.', value: agg.otherExpenses },
+                      { label: 'Op. Profit', value: agg.operatingProfit },
+                    ]}
+                    margin={{ top: 10, right: 16, left: 0, bottom: 0 }}
+                  >
                     <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} vertical={false} />
-                    <XAxis dataKey="name" tick={{ fontSize: 11, fill: tickColor }} axisLine={false} tickLine={false} />
+                    <XAxis dataKey="label" tick={{ fontSize: 11, fill: tickColor }} axisLine={false} tickLine={false} />
                     <YAxis tick={{ fontSize: 11, fill: tickColor }} axisLine={false} tickLine={false} tickFormatter={(v: number) => `₹${Math.round(v / 1000)}k`} />
                     <Tooltip formatter={(value: number) => formatINR(value)} contentStyle={tooltipStyle} itemStyle={{ color: isDark ? '#F8FAFC' : '#172033' }} />
-                    <Bar dataKey="tripRevenue" name={t('col_revenue')} fill="#2563EB" radius={[8, 8, 0, 0]} />
+                    <Bar dataKey="value" name="Amount (INR)" fill="#2563EB" radius={[8, 8, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               )}
