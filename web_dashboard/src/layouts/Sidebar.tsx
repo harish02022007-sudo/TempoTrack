@@ -1,8 +1,7 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Activity,
-  BarChart3,
-  Building2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -11,41 +10,69 @@ import {
   History,
   LayoutDashboard,
   LogOut,
-  Megaphone,
   MessageSquare,
   RefreshCw,
   Settings,
   ShieldCheck,
   Truck,
   Users,
+  Wallet,
   Wrench,
   X,
 } from 'lucide-react';
-import type { NavPage, UserRole } from '../types';
+import type { NavPage } from '../types';
 import { useApp } from '../context/AppContext';
 
-const allNavItems: {
+type GroupId = 'financial' | 'platform';
+
+interface ChildNavItem {
   id: NavPage;
   icon: React.ComponentType<{ className?: string }>;
+  label: string;
+}
+
+interface NavEntry {
+  id: string;
+  page?: NavPage;
+  group?: GroupId;
+  icon: React.ComponentType<{ className?: string }>;
   labelKey: string;
-  roles: UserRole[];
-}[] = [
-  { id: 'overview', icon: LayoutDashboard, labelKey: 'nav_overview', roles: ['main_admin', 'driver'] },
-  { id: 'drivers', icon: Users, labelKey: 'nav_drivers', roles: ['main_admin'] },
-  { id: 'vehicles', icon: Truck, labelKey: 'nav_vehicles', roles: ['main_admin'] },
-  { id: 'trips', icon: Truck, labelKey: 'nav_trips', roles: ['main_admin', 'driver'] },
-  { id: 'companies', icon: Building2, labelKey: 'nav_companies', roles: ['main_admin'] },
-  { id: 'payments', icon: CreditCard, labelKey: 'nav_payments', roles: ['main_admin', 'driver'] },
-  { id: 'fuel', icon: Fuel, labelKey: 'nav_fuel', roles: ['main_admin', 'driver'] },
-  { id: 'expenses', icon: Wrench, labelKey: 'nav_expenses', roles: ['main_admin', 'driver'] },
-  { id: 'reports', icon: BarChart3, labelKey: 'nav_reports', roles: ['main_admin'] },
-  { id: 'activity', icon: Activity, labelKey: 'nav_activity', roles: ['main_admin'] },
-  { id: 'sessions', icon: Clock, labelKey: 'nav_sessions', roles: ['main_admin'] },
-  { id: 'audit', icon: History, labelKey: 'nav_audit', roles: ['main_admin'] },
-  { id: 'sync', icon: RefreshCw, labelKey: 'nav_sync', roles: ['main_admin'] },
-  { id: 'support', icon: MessageSquare, labelKey: 'nav_support', roles: ['main_admin'] },
-  { id: 'announcements', icon: Megaphone, labelKey: 'nav_announcements', roles: ['main_admin'] },
-  { id: 'settings', icon: Settings, labelKey: 'nav_settings', roles: ['main_admin'] },
+  fallbackLabel: string;
+  children?: ChildNavItem[];
+}
+
+const adminNavEntries: NavEntry[] = [
+  { id: 'overview', page: 'overview', icon: LayoutDashboard, labelKey: 'nav_overview', fallbackLabel: 'Overview' },
+  { id: 'drivers', page: 'drivers', icon: Users, labelKey: 'nav_drivers', fallbackLabel: 'Driver Management' },
+  { id: 'vehicles', page: 'vehicles', icon: Truck, labelKey: 'nav_vehicles', fallbackLabel: 'Vehicle Management' },
+  { id: 'trips', page: 'trips', icon: Truck, labelKey: 'nav_trips', fallbackLabel: 'Trip Monitoring' },
+  {
+    id: 'financial',
+    group: 'financial',
+    icon: Wallet,
+    labelKey: 'nav_financial',
+    fallbackLabel: 'Financial Monitoring',
+    children: [
+      { id: 'payments', icon: CreditCard, label: 'Payments' },
+      { id: 'fuel', icon: Fuel, label: 'Fuel Records' },
+      { id: 'expenses', icon: Wrench, label: 'Expenses' },
+    ],
+  },
+  {
+    id: 'platform',
+    group: 'platform',
+    icon: Activity,
+    labelKey: 'nav_platform',
+    fallbackLabel: 'Platform Monitoring',
+    children: [
+      { id: 'activity', icon: Activity, label: 'User Activity' },
+      { id: 'sessions', icon: Clock, label: 'Login Sessions' },
+      { id: 'audit', icon: History, label: 'Audit History' },
+      { id: 'sync', icon: RefreshCw, label: 'Sync Monitoring' },
+    ],
+  },
+  { id: 'support', page: 'support', icon: MessageSquare, labelKey: 'nav_support_hub', fallbackLabel: 'Support & Announcements' },
+  { id: 'settings', page: 'settings', icon: Settings, labelKey: 'nav_settings', fallbackLabel: 'Settings' },
 ];
 
 export const Sidebar: React.FC = () => {
@@ -61,11 +88,36 @@ export const Sidebar: React.FC = () => {
     t,
   } = useApp();
 
-  const visibleItems = allNavItems.filter((item) => item.roles.includes(userRole));
+  const [expandedGroups, setExpandedGroups] = useState<Record<GroupId, boolean>>({
+    financial: false,
+    platform: false,
+  });
+
+  // Automatically expand parent group when one of its child pages is active
+  useEffect(() => {
+    for (const entry of adminNavEntries) {
+      if (entry.group && entry.children?.some((c) => c.id === activePage)) {
+        setExpandedGroups((prev) => (prev[entry.group!] ? prev : { ...prev, [entry.group!]: true }));
+      }
+    }
+  }, [activePage]);
 
   const handleSelect = (page: NavPage) => {
     setActivePage(page);
     setMobileMenuOpen(false);
+  };
+
+  const toggleGroup = (group: GroupId, firstChild: NavPage) => {
+    if (sidebarCollapsed) {
+      handleSelect(firstChild);
+      return;
+    }
+    setExpandedGroups((prev) => ({ ...prev, [group]: !prev[group] }));
+  };
+
+  const resolveLabel = (entry: NavEntry) => {
+    const translated = t(entry.labelKey);
+    return translated === entry.labelKey ? entry.fallbackLabel : translated;
   };
 
   const sidebarContent = (
@@ -77,9 +129,7 @@ export const Sidebar: React.FC = () => {
           </div>
           {!sidebarCollapsed && (
             <div className="min-w-0">
-              <p className="truncate text-base font-bold tracking-tight text-white">
-                {t('appName')}
-              </p>
+              <p className="truncate text-base font-bold tracking-tight text-white">{t('appName')}</p>
               <p className="truncate text-[10px] font-medium uppercase tracking-widest text-cyan-400">
                 {t(`role_${userRole}`)}
               </p>
@@ -96,7 +146,6 @@ export const Sidebar: React.FC = () => {
         </button>
       </div>
 
-      {/* Role scope badge (strictly driven by database profiles.platform_role) */}
       {!sidebarCollapsed && (
         <div className="mx-3 mt-3 rounded-xl border border-white/10 bg-white/5 p-2.5">
           <div className="flex items-center gap-1.5 text-[11px] font-semibold text-cyan-300">
@@ -107,29 +156,88 @@ export const Sidebar: React.FC = () => {
       )}
 
       <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
-        {visibleItems.map((item) => {
-          const Icon = item.icon;
-          const active = activePage === item.id;
+        {adminNavEntries.map((entry) => {
+          const Icon = entry.icon;
+          const label = resolveLabel(entry);
+
+          if (entry.group && entry.children) {
+            const isGroupActive = entry.children.some((c) => c.id === activePage);
+            const isExpanded = expandedGroups[entry.group] && !sidebarCollapsed;
+
+            return (
+              <div key={entry.id} className="space-y-1">
+                <button
+                  type="button"
+                  onClick={() => toggleGroup(entry.group!, entry.children![0].id)}
+                  title={sidebarCollapsed ? label : undefined}
+                  aria-expanded={isExpanded}
+                  className={`group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all ${
+                    isGroupActive
+                      ? 'bg-white/10 text-white'
+                      : 'text-slate-300 hover:bg-white/5 hover:text-white'
+                  } ${sidebarCollapsed ? 'justify-center px-2' : ''}`}
+                >
+                  <Icon className={`h-5 w-5 shrink-0 ${isGroupActive ? 'text-cyan-400' : 'text-slate-400 group-hover:text-cyan-300'}`} />
+                  {!sidebarCollapsed && (
+                    <>
+                      <span className="flex-1 truncate text-left">{label}</span>
+                      <ChevronDown className={`h-4 w-4 shrink-0 text-slate-400 transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`} />
+                    </>
+                  )}
+                </button>
+
+                {isExpanded && (
+                  <div className="ml-4 space-y-0.5 border-l border-white/10 pl-3">
+                    {entry.children.map((child) => {
+                      const ChildIcon = child.icon;
+                      const childActive = activePage === child.id;
+                      return (
+                        <button
+                          key={child.id}
+                          type="button"
+                          onClick={() => handleSelect(child.id)}
+                          className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium transition-all ${
+                            childActive
+                              ? 'bg-gradient-to-r from-brand-blue to-brand-electric text-white shadow-glow'
+                              : 'text-slate-400 hover:bg-white/5 hover:text-white'
+                          }`}
+                        >
+                          <ChildIcon className="h-4 w-4 shrink-0" />
+                          <span className="truncate">{child.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          }
+
+          const isActive =
+            entry.id === 'support'
+              ? activePage === 'support' || activePage === 'announcements'
+              : activePage === entry.page;
+
           return (
             <button
-              key={item.id}
+              key={entry.id}
               type="button"
-              onClick={() => handleSelect(item.id)}
-              title={sidebarCollapsed ? t(item.labelKey) : undefined}
+              onClick={() => entry.page && handleSelect(entry.page)}
+              title={sidebarCollapsed ? label : undefined}
               className={`group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all ${
-                active
+                isActive
                   ? 'bg-gradient-to-r from-brand-blue to-brand-electric text-white shadow-glow'
                   : 'text-slate-300 hover:bg-white/5 hover:text-white'
               } ${sidebarCollapsed ? 'justify-center px-2' : ''}`}
             >
-              <Icon className={`h-5 w-5 shrink-0 ${active ? 'text-white' : 'text-slate-400 group-hover:text-cyan-300'}`} />
-              {!sidebarCollapsed && <span className="truncate">{t(item.labelKey)}</span>}
+              <Icon className={`h-5 w-5 shrink-0 ${isActive ? 'text-white' : 'text-slate-400 group-hover:text-cyan-300'}`} />
+              {!sidebarCollapsed && <span className="truncate">{label}</span>}
             </button>
           );
         })}
       </nav>
 
-      <div className="border-t border-white/10 p-3 space-y-2">
+      <div className="space-y-2 border-t border-white/10 p-3">
         <button
           type="button"
           onClick={() => setSidebarCollapsed(!sidebarCollapsed)}

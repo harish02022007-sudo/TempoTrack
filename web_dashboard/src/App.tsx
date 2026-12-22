@@ -88,9 +88,13 @@ const DashboardRouter: React.FC = () => {
       case 'sync':
         return <SyncStatusPage />;
       case 'support':
-        return <SupportPage />;
       case 'announcements':
-        return <AnnouncementsPage />;
+        return (
+          <div className="space-y-8">
+            <SupportPage />
+            <AnnouncementsPage />
+          </div>
+        );
       case 'settings':
         return <SettingsPage />;
     }
