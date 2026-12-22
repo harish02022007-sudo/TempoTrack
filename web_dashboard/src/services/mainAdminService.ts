@@ -183,44 +183,82 @@ export async function fetchPlatformOverview(): Promise<PlatformOverviewData> {
   };
 }
 
-export async function adminUpdateUserRole(userId: string, role: UserRole, businessId?: string) {
+export async function adminSetDriverStatus(
+  driverId: string,
+  isActive: boolean,
+  reason?: string
+) {
   if (!supabase) throw new Error('Supabase is not configured.');
-  const { error } = await supabase.rpc('assign_user_role_and_business', {
-    p_user_id: userId,
-    p_role: role,
-    p_business_id: businessId ?? null,
+  const { error } = await supabase.rpc('admin_set_driver_status', {
+    p_driver_id: driverId,
+    p_is_active: isActive,
+    p_reason: reason ?? null,
   });
   if (error) throw error;
 }
 
-export async function adminToggleUserActive(userId: string, isActive: boolean) {
-  if (!supabase) throw new Error('Supabase is not configured.');
-  const { error } = await supabase
-    .from('profiles')
-    .update({ is_active: isActive })
-    .eq('id', userId);
+export async function fetchPlatformSettings(): Promise<Record<string, string>> {
+  if (!supabase) return {};
+  const { data, error } = await supabase.from('platform_settings').select('key, value');
   if (error) throw error;
+  const out: Record<string, string> = {};
+  for (const row of data ?? []) {
+    const val = row.value;
+    out[row.key as string] = typeof val === 'string' ? val : JSON.stringify(val);
+  }
+  return out;
 }
 
-export async function adminToggleBusinessActive(businessId: string, isActive: boolean) {
+export async function updatePlatformSetting(key: string, value: string | boolean) {
   if (!supabase) throw new Error('Supabase is not configured.');
-  const { error } = await supabase
-    .from('businesses')
-    .update({ is_active: isActive })
-    .eq('id', businessId);
-  if (error) throw error;
-}
-
-export async function adminCreateCompany(name: string, location: string) {
-  if (!supabase) throw new Error('Supabase is not configured.');
-  const { error } = await supabase.from('businesses').insert({
-    name: name.trim(),
-    location: location.trim() || 'Tamil Nadu, India',
-    business_type: 'company',
-    currency: 'INR',
-    is_active: true,
+  const { data: userData } = await supabase.auth.getUser();
+  const { error } = await supabase.from('platform_settings').upsert({
+    key,
+    value,
+    updated_by: userData.user?.id ?? null,
+    updated_at: new Date().toISOString(),
   });
   if (error) throw error;
+}
+
+export interface SyncLogRow {
+  id: string;
+  driverId: string;
+  driverName: string;
+  entityType: string;
+  operation: string;
+  status: 'success' | 'failed' | 'pending' | 'conflict';
+  retryCount: number;
+  errorMessage: string | null;
+  deviceInfo: string | null;
+  syncedAt: string;
+}
+
+export async function fetchSyncLogs(): Promise<SyncLogRow[]> {
+  if (!supabase) return [];
+  const [syncRes, profRes] = await Promise.all([
+    supabase
+      .from('sync_logs')
+      .select('id, driver_id, entity_type, operation, status, retry_count, error_message, device_info, synced_at')
+      .order('synced_at', { ascending: false })
+      .limit(100),
+    supabase.from('profiles').select('id, full_name'),
+  ]);
+  if (syncRes.error) throw syncRes.error;
+  const names = new Map<string, string>();
+  for (const p of profRes.data ?? []) names.set(p.id as string, (p.full_name as string) || 'Driver');
+  return (syncRes.data ?? []).map((r) => ({
+    id: r.id as string,
+    driverId: r.driver_id as string,
+    driverName: names.get(r.driver_id as string) ?? 'Driver',
+    entityType: r.entity_type as string,
+    operation: r.operation as string,
+    status: r.status as SyncLogRow['status'],
+    retryCount: Number(r.retry_count ?? 0),
+    errorMessage: (r.error_message as string | null) ?? null,
+    deviceInfo: (r.device_info as string | null) ?? null,
+    syncedAt: r.synced_at as string,
+  }));
 }
 
 // -----------------------------------------------------------------------------
@@ -318,22 +356,6 @@ export async function fetchAdminVehicles(): Promise<AdminVehicleRow[]> {
     isActive: Boolean(v.is_active),
     assignedDriverName: assignMap.get(v.id as string) ?? 'Unassigned',
   }));
-}
-
-export async function adminAssignDriverToVehicle(
-  businessId: string,
-  vehicleId: string,
-  driverId: string,
-  notes?: string
-) {
-  if (!supabase) throw new Error('Supabase is not configured.');
-  const { error } = await supabase.rpc('assign_driver_to_vehicle', {
-    p_business_id: businessId,
-    p_vehicle_id: vehicleId,
-    p_driver_id: driverId,
-    p_notes: notes ?? null,
-  });
-  if (error) throw error;
 }
 
 export interface ActivityLogRow {

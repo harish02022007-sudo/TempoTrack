@@ -1,91 +1,36 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Download, Filter, Plus, RefreshCw, Trash2, Truck } from 'lucide-react';
+import { Download, Filter, RefreshCw, Truck } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { StatusBadge, SyncBadge } from '../components/ui/Badge';
 import { EmptyState } from '../components/ui/EmptyState';
-import { createLiveTrip, fetchLiveCompanies, fetchLiveTrips } from '../services/liveDataService';
-import type { Company, Trip, TripStatus } from '../types';
+import { fetchLiveTrips } from '../services/liveDataService';
+import type { Trip, TripStatus } from '../types';
 import { downloadCSV } from '../utils/exports';
 import { formatDate, formatINR } from '../utils/format';
 
 const PAGE_SIZE = 10;
 
+/**
+ * Strictly read-only Trip Monitoring page for Main Admin.
+ * Drivers create and manage trips inside the TempoTrack Android app.
+ */
 export const TripsPage: React.FC = () => {
-  const { t, searchQuery, setSearchQuery, notify, userRole, activeBusiness } = useApp();
+  const { t, searchQuery, setSearchQuery, notify } = useApp();
   const [statusFilter, setStatusFilter] = useState<'ALL' | TripStatus>('ALL');
   const [page, setPage] = useState(1);
   const [trips, setTrips] = useState<Trip[]>([]);
-  const [companies, setCompanies] = useState<Company[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-
-  // Driver-only Add Trip modal state
-  const [showAdd, setShowAdd] = useState(false);
-  const [tripDate, setTripDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [pickupId, setPickupId] = useState('');
-  const [destId, setDestId] = useState('');
-  const [distanceKm, setDistanceKm] = useState('');
-  const [baseCharge, setBaseCharge] = useState('');
-  const [extraCharge, setExtraCharge] = useState('0');
-  const [newStatus, setNewStatus] = useState<TripStatus>('Completed');
-  const [goods, setGoods] = useState([{ itemName: '', quantity: '1', unit: 'kg' }]);
-  const [saving, setSaving] = useState(false);
 
   const load = async () => {
     setLoading(true);
     setError(null);
     try {
-      const [tr, co] = await Promise.all([fetchLiveTrips(), fetchLiveCompanies()]);
-      setTrips(tr);
-      setCompanies(co);
-      if (co.length > 0 && !pickupId) setPickupId(co[0].id);
-      if (co.length > 0 && !destId) setDestId(co.length > 1 ? co[1].id : co[0].id);
+      setTrips(await fetchLiveTrips());
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load live trips.');
     } finally {
       setLoading(false);
-    }
-  };
-
-  const handleSaveTrip = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!activeBusiness) {
-      notify('No active workspace linked yet.', 'warning');
-      return;
-    }
-    const validItems = goods
-      .map((g) => ({ itemName: g.itemName.trim(), quantity: Number(g.quantity), unit: g.unit }))
-      .filter((g) => g.itemName.length > 0 && g.quantity > 0);
-    if (validItems.length === 0) {
-      notify('Add at least one goods item with quantity > 0.', 'warning');
-      return;
-    }
-    setSaving(true);
-    try {
-      const code = `TRP-${new Date().getFullYear()}-${String(Date.now()).slice(-4)}`;
-      await createLiveTrip({
-        businessId: activeBusiness.id,
-        tripCode: code,
-        tripDate,
-        pickupCompanyId: pickupId,
-        destinationCompanyId: destId,
-        distanceKm: Number(distanceKm) || 0,
-        baseCharge: Number(baseCharge) || 0,
-        additionalCharge: Number(extraCharge) || 0,
-        status: newStatus,
-        items: validItems,
-      });
-      notify(`Saved trip ${code}!`, 'success');
-      setShowAdd(false);
-      setDistanceKm('');
-      setBaseCharge('');
-      setExtraCharge('0');
-      setGoods([{ itemName: '', quantity: '1', unit: 'kg' }]);
-      await load();
-    } catch (err) {
-      notify(err instanceof Error ? err.message : 'Failed to save trip.', 'warning');
-    } finally {
-      setSaving(false);
     }
   };
 
@@ -139,7 +84,9 @@ export const TripsPage: React.FC = () => {
             <Truck className="h-6 w-6 text-brand-blue" />
             {t('nav_trips')}
           </h1>
-          <p className="mt-1 text-sm text-ink-secondary dark:text-slate-300">{t('liveSupabase')}</p>
+          <p className="mt-1 text-sm text-ink-secondary dark:text-slate-300">
+            Read-only platform trip monitoring • {t('liveSupabase')}
+          </p>
         </div>
         <div className="flex flex-wrap gap-2">
           <button type="button" onClick={() => void load()} className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-ink-primary dark:border-slate-600 dark:bg-navy-surface dark:text-slate-100">
@@ -150,16 +97,6 @@ export const TripsPage: React.FC = () => {
             <Download className="h-3.5 w-3.5 text-brand-blue dark:text-brand-cyan" />
             {t('exportCsv')}
           </button>
-          {userRole === 'driver' && (
-            <button
-              type="button"
-              onClick={() => setShowAdd(true)}
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-gradient-to-r from-brand-blue to-brand-electric px-4 text-xs font-semibold text-white shadow-glow"
-            >
-              <Plus className="h-4 w-4" />
-              {t('addTrip')}
-            </button>
-          )}
         </div>
       </div>
 
@@ -261,64 +198,6 @@ export const TripsPage: React.FC = () => {
               <button type="button" disabled={currentPage >= totalPages} onClick={() => setPage((p) => Math.min(totalPages, p + 1))} className="rounded-lg border border-slate-200 px-3 py-1 font-semibold disabled:opacity-40 dark:border-slate-600 dark:text-slate-100">Next</button>
             </div>
           </div>
-        </div>
-      )}
-
-      {/* Driver-only New Trip Modal */}
-      {showAdd && userRole === 'driver' && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-sm">
-          <form onSubmit={handleSaveTrip} className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-700 dark:bg-navy-surface">
-            <h3 className="text-lg font-bold text-ink-primary dark:text-white">{t('addTrip')}</h3>
-            <div className="mt-4 space-y-3">
-              <input type="date" required value={tripDate} onChange={(e) => setTripDate(e.target.value)} className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm dark:border-slate-600 dark:bg-navy-deep dark:text-white" />
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <select required value={pickupId} onChange={(e) => setPickupId(e.target.value)} className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm dark:border-slate-600 dark:bg-navy-deep dark:text-white">
-                  {companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                </select>
-                <select required value={destId} onChange={(e) => setDestId(e.target.value)} className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm dark:border-slate-600 dark:bg-navy-deep dark:text-white">
-                  {companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                </select>
-              </div>
-              <div className="space-y-2">
-                <div className="flex items-center justify-between text-xs font-semibold">
-                  <span className="text-ink-primary dark:text-white">Goods Items</span>
-                  <button type="button" onClick={() => setGoods((g) => [...g, { itemName: '', quantity: '1', unit: 'kg' }])} className="text-brand-blue dark:text-brand-cyan">+ Add Item</button>
-                </div>
-                {goods.map((g, idx) => (
-                  <div key={idx} className="flex gap-2">
-                    <input type="text" placeholder="Item" value={g.itemName} onChange={(e) => setGoods((prev) => prev.map((x, i) => i === idx ? { ...x, itemName: e.target.value } : x))} className="flex-1 rounded-xl border border-slate-200 px-2.5 py-1.5 text-xs dark:border-slate-600 dark:bg-navy-deep dark:text-white" />
-                    <input type="number" min="0.01" step="0.01" value={g.quantity} onChange={(e) => setGoods((prev) => prev.map((x, i) => i === idx ? { ...x, quantity: e.target.value } : x))} className="w-20 rounded-xl border border-slate-200 px-2 py-1.5 text-xs dark:border-slate-600 dark:bg-navy-deep dark:text-white" />
-                    <select value={g.unit} onChange={(e) => setGoods((prev) => prev.map((x, i) => i === idx ? { ...x, unit: e.target.value } : x))} className="w-20 rounded-xl border border-slate-200 px-1.5 py-1.5 text-xs dark:border-slate-600 dark:bg-navy-deep dark:text-white">
-                      <option value="kg">kg</option>
-                      <option value="units">units</option>
-                      <option value="boxes">boxes</option>
-                      <option value="drums">drums</option>
-                    </select>
-                    {goods.length > 1 && (
-                      <button type="button" onClick={() => setGoods((prev) => prev.filter((_, i) => i !== idx))} className="text-rose-500"><Trash2 className="h-4 w-4" /></button>
-                    )}
-                  </div>
-                ))}
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <input type="number" min="0" step="0.1" required placeholder="Distance (km)" value={distanceKm} onChange={(e) => setDistanceKm(e.target.value)} className="rounded-xl border border-slate-200 px-3 py-2 text-sm dark:border-slate-600 dark:bg-navy-deep dark:text-white" />
-                <select value={newStatus} onChange={(e) => setNewStatus(e.target.value as TripStatus)} className="rounded-xl border border-slate-200 px-3 py-2 text-sm dark:border-slate-600 dark:bg-navy-deep dark:text-white">
-                  <option value="Completed">Completed</option>
-                  <option value="In Progress">In Progress</option>
-                  <option value="Planned">Planned</option>
-                  <option value="Cancelled">Cancelled</option>
-                </select>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <input type="number" min="0" step="1" required placeholder="Base Charge (₹)" value={baseCharge} onChange={(e) => setBaseCharge(e.target.value)} className="rounded-xl border border-slate-200 px-3 py-2 text-sm dark:border-slate-600 dark:bg-navy-deep dark:text-white" />
-                <input type="number" min="0" step="1" placeholder="Extra Charge (₹)" value={extraCharge} onChange={(e) => setExtraCharge(e.target.value)} className="rounded-xl border border-slate-200 px-3 py-2 text-sm dark:border-slate-600 dark:bg-navy-deep dark:text-white" />
-              </div>
-            </div>
-            <div className="mt-5 flex justify-end gap-2">
-              <button type="button" onClick={() => setShowAdd(false)} className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-ink-primary dark:border-slate-600 dark:text-slate-100">{t('cancel')}</button>
-              <button type="submit" disabled={saving} className="rounded-xl bg-brand-blue px-4 py-2 text-xs font-semibold text-white">{saving ? 'Saving...' : 'Save Trip'}</button>
-            </div>
-          </form>
         </div>
       )}
     </div>

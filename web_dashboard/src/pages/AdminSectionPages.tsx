@@ -1,15 +1,16 @@
 import React, { useEffect, useState } from 'react';
-import { Activity, Clock, Download, History, Megaphone, MessageSquare, RefreshCw, ShieldCheck, Truck, Users } from 'lucide-react';
+import { Activity, Clock, Download, History, Megaphone, MessageSquare, RefreshCw, Truck, Users } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { EmptyState } from '../components/ui/EmptyState';
 import {
-  adminToggleUserActive,
+  adminSetDriverStatus,
   createAnnouncement,
   fetchActivityLogs,
   fetchAdminVehicles,
   fetchAnnouncements,
   fetchPlatformOverview,
   fetchSupportTickets,
+  fetchSyncLogs,
   updateSupportTicketStatus,
   type ActivityLogRow,
   type AdminVehicleRow,
@@ -18,6 +19,7 @@ import {
   type PlatformSessionRow,
   type PlatformUserRow,
   type SupportTicketRow,
+  type SyncLogRow,
 } from '../services/mainAdminService';
 import { downloadCSV } from '../utils/exports';
 
@@ -54,10 +56,17 @@ export const DriversPage: React.FC = () => {
     void load();
   }, []);
 
-  const handleToggle = async (driverId: string, nextActive: boolean) => {
+  const [selectedDriver, setSelectedDriver] = useState<PlatformUserRow | null>(null);
+  const [confirmUser, setConfirmUser] = useState<{ id: string; name: string; nextActive: boolean } | null>(null);
+  const [reason, setReason] = useState('');
+
+  const handleConfirmToggle = async () => {
+    if (!confirmUser) return;
     try {
-      await adminToggleUserActive(driverId, nextActive);
-      notify(nextActive ? t('active') : t('inactive'), 'success');
+      await adminSetDriverStatus(confirmUser.id, confirmUser.nextActive, reason);
+      notify(confirmUser.nextActive ? `${confirmUser.name} reactivated.` : `${confirmUser.name} suspended.`, 'success');
+      setConfirmUser(null);
+      setReason('');
       await load();
     } catch (err) {
       notify(extractMsg(err, 'Failed to update status.'), 'warning');
@@ -115,8 +124,11 @@ export const DriversPage: React.FC = () => {
                           {d.isActive ? t('active') : t('inactive')}
                         </span>
                       </td>
-                      <td className="px-4 py-3.5 text-right">
-                        <button type="button" onClick={() => void handleToggle(d.id, !d.isActive)} className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold text-ink-primary dark:border-slate-600 dark:text-slate-100">
+                      <td className="px-4 py-3.5 text-right space-x-2 whitespace-nowrap">
+                        <button type="button" onClick={() => setSelectedDriver(d)} className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold text-brand-blue dark:border-slate-600 dark:text-brand-cyan">
+                          Profile
+                        </button>
+                        <button type="button" onClick={() => { setReason(''); setConfirmUser({ id: d.id, name: d.fullName, nextActive: !d.isActive }); }} className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold text-ink-primary dark:border-slate-600 dark:text-slate-100">
                           {d.isActive ? 'Suspend' : 'Reactivate'}
                         </button>
                       </td>
@@ -125,6 +137,47 @@ export const DriversPage: React.FC = () => {
                 })}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+
+      {selectedDriver && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-700 dark:bg-navy-surface">
+            <h3 className="text-lg font-bold text-ink-primary dark:text-white">{selectedDriver.fullName}</h3>
+            <p className="text-xs text-ink-secondary dark:text-slate-300">Read-only Driver Profile</p>
+            <div className="mt-4 space-y-2 text-xs text-ink-primary dark:text-slate-200">
+              <p><strong>User ID:</strong> <span className="font-mono">{selectedDriver.id}</span></p>
+              <p><strong>Phone:</strong> {selectedDriver.phone || '—'}</p>
+              <p><strong>Language:</strong> {selectedDriver.preferredLanguage.toUpperCase()}</p>
+              <p><strong>Status:</strong> {selectedDriver.isActive ? 'Active' : 'Suspended'}</p>
+              <p><strong>Registered:</strong> {new Date(selectedDriver.createdAt).toLocaleString('en-IN')}</p>
+            </div>
+            <div className="mt-5 flex justify-end">
+              <button type="button" onClick={() => setSelectedDriver(null)} className="rounded-xl bg-brand-blue px-4 py-2 text-xs font-semibold text-white">Close</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {confirmUser && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-700 dark:bg-navy-surface">
+            <h3 className="text-lg font-bold text-ink-primary dark:text-white">
+              {confirmUser.nextActive ? 'Reactivate Driver?' : 'Suspend Driver?'}
+            </h3>
+            <p className="mt-2 text-xs text-ink-secondary dark:text-slate-300">
+              {confirmUser.nextActive
+                ? 'Restores access without modifying historical records.'
+                : 'Prevents access to protected data. Historical records remain preserved.'}
+            </p>
+            <textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Optional reason (logged in audit history)" className="mt-3 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs dark:border-slate-600 dark:bg-navy-deep dark:text-white" />
+            <div className="mt-4 flex justify-end gap-2">
+              <button type="button" onClick={() => setConfirmUser(null)} className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold dark:border-slate-600 dark:text-slate-100">{t('cancel')}</button>
+              <button type="button" onClick={() => void handleConfirmToggle()} className={`rounded-xl px-4 py-2 text-xs font-semibold text-white ${confirmUser.nextActive ? 'bg-emerald-600' : 'bg-rose-600'}`}>
+                Confirm
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -382,26 +435,92 @@ export const AuditHistoryPage: React.FC = () => {
 
 export const SyncStatusPage: React.FC = () => {
   const { t, lastRefreshedAt } = useApp();
+  const [logs, setLogs] = useState<SyncLogRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      setLogs(await fetchSyncLogs());
+    } catch (err) {
+      setError(extractMsg(err, 'Sync logs table unavailable — run migration 00009.'));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void load();
+  }, []);
+
+  const failed = logs.filter((l) => l.status === 'failed' || l.status === 'conflict').length;
+  const succeeded = logs.filter((l) => l.status === 'success').length;
+
   return (
     <div className="space-y-6">
-      <h1 className="flex items-center gap-2 text-2xl font-bold text-ink-primary dark:text-white">
-        <RefreshCw className="h-6 w-6 text-brand-teal" />
-        {t('nav_sync')}
-      </h1>
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-soft dark:border-navy-border dark:bg-navy-surface">
-        <div className="flex items-center gap-3">
-          <ShieldCheck className="h-6 w-6 text-emerald-500" />
-          <div>
-            <p className="font-bold text-ink-primary dark:text-white">{t('liveSupabase')}</p>
-            <p className="text-xs text-ink-secondary dark:text-slate-300">
-              Last session sync: {lastRefreshedAt.toLocaleString('en-IN')}
-            </p>
+      <div className="flex items-center justify-between">
+        <h1 className="flex items-center gap-2 text-2xl font-bold text-ink-primary dark:text-white">
+          <RefreshCw className="h-6 w-6 text-brand-teal" />
+          {t('nav_sync')}
+        </h1>
+        <button type="button" onClick={() => void load()} className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold dark:border-slate-600 dark:bg-navy-surface dark:text-slate-100">
+          <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+          {t('refresh')}
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-navy-border dark:bg-navy-surface">
+          <p className="text-xs text-ink-secondary dark:text-slate-300">Total Logged</p>
+          <p className="mt-1 text-2xl font-bold text-ink-primary dark:text-white">{logs.length}</p>
+        </div>
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-navy-border dark:bg-navy-surface">
+          <p className="text-xs text-ink-secondary dark:text-slate-300">Succeeded</p>
+          <p className="mt-1 text-2xl font-bold text-emerald-600 dark:text-emerald-400">{succeeded}</p>
+        </div>
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-navy-border dark:bg-navy-surface">
+          <p className="text-xs text-ink-secondary dark:text-slate-300">Failed / Conflicts</p>
+          <p className="mt-1 text-2xl font-bold text-rose-600 dark:text-rose-400">{failed}</p>
+        </div>
+      </div>
+
+      {error && <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-200">{error}</div>}
+
+      {logs.length === 0 ? (
+        <EmptyState
+          title="No sync logs recorded yet"
+          description={`Flutter cloud sync integration pending — last web session check: ${lastRefreshedAt.toLocaleString('en-IN')}.`}
+        />
+      ) : (
+        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-soft dark:border-navy-border dark:bg-navy-surface">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[680px] text-left text-sm">
+              <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-ink-secondary dark:bg-navy-deep/70 dark:text-slate-300">
+                <tr>
+                  <th className="px-5 py-3">Driver</th>
+                  <th className="px-4 py-3">Entity</th>
+                  <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3">Retries</th>
+                  <th className="px-4 py-3">Error</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-navy-border">
+                {logs.map((l) => (
+                  <tr key={l.id}>
+                    <td className="px-5 py-3 font-semibold">{l.driverName}</td>
+                    <td className="px-4 py-3 text-xs">{l.entityType} ({l.operation})</td>
+                    <td className="px-4 py-3 text-xs font-semibold">{l.status}</td>
+                    <td className="px-4 py-3 text-xs">{l.retryCount}</td>
+                    <td className="px-4 py-3 text-xs text-rose-500">{l.errorMessage ?? '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </div>
-        <p className="mt-4 text-xs text-ink-secondary dark:text-slate-300">
-          Mobile Android clients use UUID v4 Outbox queuing with retry tracking and version-based conflict detection. Direct on-device `supabase_flutter` sync activates in the Android integration step.
-        </p>
-      </div>
+      )}
     </div>
   );
 };
