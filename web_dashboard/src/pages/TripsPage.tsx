@@ -167,6 +167,10 @@ export const TripsPage: React.FC = () => {
                         <p className="text-xs text-ink-secondary dark:text-slate-300">{formatDate(trip.tripDate)}</p>
                       </td>
                       <td className="px-4 py-4">
+                        <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-brand-blue dark:text-brand-cyan">
+                          {(trip.pickupLocationType ?? 'company')} → {(trip.destinationLocationType ?? 'company')}
+                          {trip.tripCategory ? ` • ${trip.tripCategory}` : ''}
+                        </p>
                         <p className="font-medium text-ink-primary dark:text-slate-100">{trip.pickupCompany}</p>
                         <p className="text-xs text-ink-secondary dark:text-slate-300">→ {trip.destinationCompany}</p>
                       </td>

@@ -1,4 +1,4 @@
-﻿import 'dart:convert';
+import 'dart:convert';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
 import '../models/business_models.dart';
@@ -53,6 +53,7 @@ class AppStore extends ChangeNotifier {
   int _tripCounter = 0;
 
   final List<CompanyRecord> _companies = [];
+  final List<CustomerRecord> _customers = [];
   final List<TripRecord> _trips = [];
   final List<PaymentRecord> _payments = [];
   final List<FuelRecord> _fuelRecords = [];
@@ -84,6 +85,8 @@ class AppStore extends ChangeNotifier {
   bool get simulateSyncFailure => _simulateSyncFailure;
 
   List<CompanyRecord> get companies => List.unmodifiable(_companies);
+  List<CustomerRecord> get customers =>
+      List.unmodifiable(_customers.where((c) => c.deletedAt == null));
   List<TripRecord> get trips =>
       List.unmodifiable(_trips.where((t) => t.deletedAt == null));
   List<TripRecord> get allTripsIncludingDeleted => List.unmodifiable(_trips);
@@ -227,6 +230,124 @@ class AppStore extends ChangeNotifier {
     );
     _companies.insert(0, record);
     _enqueue('company', record.id, 'UPSERT', record.name);
+    notifyListeners();
+    return record;
+  }
+
+  // ---- Saved Customer Directory (driver-owned, soft-delete safe) ----
+  CustomerRecord? findDuplicateCustomer(String name, String phone) {
+    final n = name.trim().toLowerCase();
+    final p = phone.trim();
+    for (final c in _customers.where((x) => x.deletedAt == null)) {
+      if (c.customerName.trim().toLowerCase() == n ||
+          (p.isNotEmpty && c.phone.trim() == p)) {
+        return c;
+      }
+    }
+    return null;
+  }
+
+  CustomerRecord addCustomer({
+    required CustomerType customerType,
+    required String customerName,
+    String phone = '',
+    String address = '',
+    String notes = '',
+  }) {
+    final trimmed = customerName.trim();
+    if (trimmed.length < 2) {
+      throw ArgumentError('Customer name must be at least 2 characters.');
+    }
+    final record = CustomerRecord(
+      id: generateUuidV4(),
+      customerType: customerType,
+      customerName: trimmed,
+      phone: phone.trim(),
+      address: address.trim(),
+      notes: notes.trim(),
+      syncStatus: SyncStatus.pending,
+    );
+    _customers.insert(0, record);
+    _enqueue('customer', record.id, 'UPSERT', record.customerName);
+    notifyListeners();
+    return record;
+  }
+
+  void softDeleteCustomer(String customerId) {
+    final idx = _customers.indexWhere((c) => c.id == customerId && c.deletedAt == null);
+    if (idx == -1) return;
+    _customers[idx] = _customers[idx].copyWith(
+      deletedAt: DateTime.now(),
+      syncStatus: SyncStatus.pending,
+    );
+    _enqueue('customer', customerId, 'SOFT_DELETE', _customers[idx].customerName);
+    notifyListeners();
+  }
+
+  TripRecord addFlexibleTrip({
+    required DateTime tripDate,
+    TripCategory tripCategory = TripCategory.industrialGoods,
+    required LocationType pickupLocationType,
+    String? pickupCustomerId,
+    required String pickupLocationName,
+    String pickupAddress = '',
+    String pickupContactName = '',
+    String pickupPhone = '',
+    required LocationType destinationLocationType,
+    String? destinationCustomerId,
+    required String destinationLocationName,
+    String destinationAddress = '',
+    String destinationContactName = '',
+    String destinationPhone = '',
+    required List<TripItem> items,
+    required double distanceKm,
+    required double baseCharge,
+    double additionalCharge = 0,
+    TripStatus status = TripStatus.completed,
+    String notes = '',
+  }) {
+    if (pickupLocationName.trim().isEmpty || destinationLocationName.trim().isEmpty) {
+      throw ArgumentError('Pickup and destination location names are required.');
+    }
+    if (items.isEmpty) {
+      throw ArgumentError('Add at least one goods item.');
+    }
+    if (distanceKm < 0 || baseCharge < 0 || additionalCharge < 0) {
+      throw ArgumentError('Distance and charges cannot be negative.');
+    }
+
+    _tripCounter++;
+    final code = 'TRP-${tripDate.year}-${_tripCounter.toString().padLeft(3, '0')}';
+    final record = TripRecord(
+      id: generateUuidV4(),
+      tripCode: code,
+      tripDate: tripDate,
+      tripCategory: tripCategory,
+      pickupCompanyId: pickupCustomerId ?? '',
+      pickupCompanyName: pickupLocationName.trim(),
+      pickupLocationType: pickupLocationType,
+      pickupCustomerId: pickupCustomerId,
+      pickupAddress: pickupAddress.trim(),
+      pickupContactName: pickupContactName.trim(),
+      pickupPhone: pickupPhone.trim(),
+      destinationCompanyId: destinationCustomerId ?? '',
+      destinationCompanyName: destinationLocationName.trim(),
+      destinationLocationType: destinationLocationType,
+      destinationCustomerId: destinationCustomerId,
+      destinationAddress: destinationAddress.trim(),
+      destinationContactName: destinationContactName.trim(),
+      destinationPhone: destinationPhone.trim(),
+      items: List.unmodifiable(items),
+      distanceKm: distanceKm,
+      baseCharge: baseCharge,
+      additionalCharge: additionalCharge,
+      status: status,
+      notes: notes.trim(),
+      syncStatus: SyncStatus.pending,
+      updatedAt: DateTime.now(),
+    );
+    _trips.insert(0, record);
+    _enqueue('trip', record.id, 'UPSERT', '$code (₹${record.totalRevenue.toStringAsFixed(0)})');
     notifyListeners();
     return record;
   }

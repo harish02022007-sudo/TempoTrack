@@ -14,7 +14,7 @@ export async function fetchLiveTrips(): Promise<Trip[]> {
   const [tripsRes, itemsRes, compRes, payRes] = await Promise.all([
     supabase
       .from('trips')
-      .select('id, trip_code, trip_date, start_time, pickup_company_id, pickup_location, destination_company_id, destination_location, distance_km, base_charge, additional_charge, total_revenue, status, notes')
+      .select('id, trip_code, trip_date, trip_category, start_time, pickup_company_id, pickup_location, pickup_location_type, pickup_location_name, pickup_address, destination_company_id, destination_location, destination_location_type, destination_location_name, destination_address, distance_km, base_charge, additional_charge, total_revenue, status, notes')
       .is('deleted_at', null)
       .order('trip_date', { ascending: false })
       .limit(200),
@@ -47,11 +47,20 @@ export async function fetchLiveTrips(): Promise<Trip[]> {
       id,
       tripCode: t.trip_code as string,
       tripDate: t.trip_date as string,
+      tripCategory: (t.trip_category as string) ?? 'Industrial Goods Transport',
       startTime: (t.start_time as string) ?? '',
-      pickupCompany: compMap.get(t.pickup_company_id as string) ?? 'Company',
-      pickupLocation: (t.pickup_location as string) ?? '',
-      destinationCompany: compMap.get(t.destination_company_id as string) ?? 'Company',
-      destinationLocation: (t.destination_location as string) ?? '',
+      pickupCompany:
+        (t.pickup_location_name as string) ||
+        compMap.get(t.pickup_company_id as string) ||
+        'Pickup Location',
+      pickupLocation: (t.pickup_address as string) || (t.pickup_location as string) || '',
+      pickupLocationType: ((t.pickup_location_type as string) || 'company') as Trip['pickupLocationType'],
+      destinationCompany:
+        (t.destination_location_name as string) ||
+        compMap.get(t.destination_company_id as string) ||
+        'Destination Location',
+      destinationLocation: (t.destination_address as string) || (t.destination_location as string) || '',
+      destinationLocationType: ((t.destination_location_type as string) || 'company') as Trip['destinationLocationType'],
       goods,
       distanceKm: Number(t.distance_km ?? 0),
       baseCharge: Number(t.base_charge ?? 0),

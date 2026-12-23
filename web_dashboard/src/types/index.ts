@@ -30,15 +30,20 @@ export interface TripItem {
   unit: string;
 }
 
+export type LocationType = 'company' | 'house' | 'shop' | 'warehouse';
+
 export interface Trip {
   id: string;
   tripCode: string;
   tripDate: string;
+  tripCategory?: string;
   startTime: string;
   pickupCompany: string;
   pickupLocation: string;
+  pickupLocationType?: LocationType;
   destinationCompany: string;
   destinationLocation: string;
+  destinationLocationType?: LocationType;
   goods: TripItem[];
   distanceKm: number;
   baseCharge: number;

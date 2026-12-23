@@ -4,6 +4,97 @@ enum PaymentMethod { cash, upi, bankTransfer, other }
 
 enum SyncStatus { synced, pending, conflict, failed }
 
+enum LocationType { company, house, shop, warehouse }
+
+enum CustomerType { individual, business }
+
+enum TripCategory {
+  industrialGoods,
+  houseShifting,
+  furnitureDelivery,
+  commercialDelivery,
+  warehouseTransport,
+  other,
+}
+
+extension LocationTypeX on LocationType {
+  String get label => switch (this) {
+        LocationType.company => 'Company / Factory',
+        LocationType.house => 'House / Residence',
+        LocationType.shop => 'Shop / Commercial',
+        LocationType.warehouse => 'Warehouse / Other',
+      };
+
+  String get shortLabel => switch (this) {
+        LocationType.company => 'FACTORY',
+        LocationType.house => 'HOUSE',
+        LocationType.shop => 'SHOP',
+        LocationType.warehouse => 'WAREHOUSE',
+      };
+
+  String labelLocalized(bool isTamil) => !isTamil
+      ? label
+      : switch (this) {
+          LocationType.company => 'நிறுவனம் / தொழிற்சாலை',
+          LocationType.house => 'வீடு / குடியிருப்பு',
+          LocationType.shop => 'கடை / வணிகம்',
+          LocationType.warehouse => 'கிடங்கு / மற்றவை',
+        };
+}
+
+extension TripCategoryX on TripCategory {
+  String get label => switch (this) {
+        TripCategory.industrialGoods => 'Industrial Goods Transport',
+        TripCategory.houseShifting => 'House Shifting',
+        TripCategory.furnitureDelivery => 'Furniture Delivery',
+        TripCategory.commercialDelivery => 'Commercial Delivery',
+        TripCategory.warehouseTransport => 'Warehouse Transport',
+        TripCategory.other => 'Other',
+      };
+}
+
+class CustomerRecord {
+  final String id;
+  final CustomerType customerType;
+  final String customerName;
+  final String phone;
+  final String address;
+  final String notes;
+  final SyncStatus syncStatus;
+  final DateTime? deletedAt;
+
+  const CustomerRecord({
+    required this.id,
+    this.customerType = CustomerType.individual,
+    required this.customerName,
+    this.phone = '',
+    this.address = '',
+    this.notes = '',
+    this.syncStatus = SyncStatus.pending,
+    this.deletedAt,
+  });
+
+  CustomerRecord copyWith({
+    CustomerType? customerType,
+    String? customerName,
+    String? phone,
+    String? address,
+    String? notes,
+    SyncStatus? syncStatus,
+    DateTime? deletedAt,
+  }) =>
+      CustomerRecord(
+        id: id,
+        customerType: customerType ?? this.customerType,
+        customerName: customerName ?? this.customerName,
+        phone: phone ?? this.phone,
+        address: address ?? this.address,
+        notes: notes ?? this.notes,
+        syncStatus: syncStatus ?? this.syncStatus,
+        deletedAt: deletedAt ?? this.deletedAt,
+      );
+}
+
 extension TripStatusX on TripStatus {
   String get label => switch (this) {
         TripStatus.planned => 'Planned',
@@ -56,10 +147,21 @@ class TripRecord {
   final String id;
   final String tripCode;
   final DateTime tripDate;
+  final TripCategory tripCategory;
   final String pickupCompanyId;
   final String pickupCompanyName;
+  final LocationType pickupLocationType;
+  final String? pickupCustomerId;
+  final String pickupAddress;
+  final String pickupContactName;
+  final String pickupPhone;
   final String destinationCompanyId;
   final String destinationCompanyName;
+  final LocationType destinationLocationType;
+  final String? destinationCustomerId;
+  final String destinationAddress;
+  final String destinationContactName;
+  final String destinationPhone;
   final List<TripItem> items;
   final double distanceKm;
   final double baseCharge;
@@ -75,10 +177,21 @@ class TripRecord {
     required this.id,
     required this.tripCode,
     required this.tripDate,
+    this.tripCategory = TripCategory.industrialGoods,
     required this.pickupCompanyId,
     required this.pickupCompanyName,
+    this.pickupLocationType = LocationType.company,
+    this.pickupCustomerId,
+    this.pickupAddress = '',
+    this.pickupContactName = '',
+    this.pickupPhone = '',
     required this.destinationCompanyId,
     required this.destinationCompanyName,
+    this.destinationLocationType = LocationType.company,
+    this.destinationCustomerId,
+    this.destinationAddress = '',
+    this.destinationContactName = '',
+    this.destinationPhone = '',
     required this.items,
     required this.distanceKm,
     required this.baseCharge,
@@ -109,10 +222,21 @@ class TripRecord {
         id: id,
         tripCode: tripCode,
         tripDate: tripDate,
+        tripCategory: tripCategory,
         pickupCompanyId: pickupCompanyId,
         pickupCompanyName: pickupCompanyName,
+        pickupLocationType: pickupLocationType,
+        pickupCustomerId: pickupCustomerId,
+        pickupAddress: pickupAddress,
+        pickupContactName: pickupContactName,
+        pickupPhone: pickupPhone,
         destinationCompanyId: destinationCompanyId,
         destinationCompanyName: destinationCompanyName,
+        destinationLocationType: destinationLocationType,
+        destinationCustomerId: destinationCustomerId,
+        destinationAddress: destinationAddress,
+        destinationContactName: destinationContactName,
+        destinationPhone: destinationPhone,
         items: items ?? this.items,
         distanceKm: distanceKm ?? this.distanceKm,
         baseCharge: baseCharge ?? this.baseCharge,

@@ -51,8 +51,33 @@ class _TripsScreenState extends State<TripsScreen> {
                       ],
                     ),
                     const SizedBox(height: 6),
+                    Text(
+                      '${trip.pickupLocationType.shortLabel} → ${trip.destinationLocationType.shortLabel} • ${trip.tripCategory.label}',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.primaryBlue,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
                     Text('${trip.pickupCompanyName} → ${trip.destinationCompanyName}',
                         style: const TextStyle(fontWeight: FontWeight.w600)),
+                    if (trip.pickupAddress.trim().isNotEmpty || trip.pickupContactName.trim().isNotEmpty || trip.pickupPhone.trim().isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        '${isTamil ? 'ஏற்றுமிடம்' : 'Pickup'} (${trip.pickupLocationType.labelLocalized(isTamil)}): '
+                        '${[trip.pickupAddress, trip.pickupContactName, trip.pickupPhone].where((v) => v.trim().isNotEmpty).join(' • ')}',
+                        style: const TextStyle(fontSize: 12, color: AppColors.secondaryText),
+                      ),
+                    ],
+                    if (trip.destinationAddress.trim().isNotEmpty || trip.destinationContactName.trim().isNotEmpty || trip.destinationPhone.trim().isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        '${isTamil ? 'இறக்குமிடம்' : 'Destination'} (${trip.destinationLocationType.labelLocalized(isTamil)}): '
+                        '${[trip.destinationAddress, trip.destinationContactName, trip.destinationPhone].where((v) => v.trim().isNotEmpty).join(' • ')}',
+                        style: const TextStyle(fontSize: 12, color: AppColors.secondaryText),
+                      ),
+                    ],
                     const SizedBox(height: 4),
                     Text('${trip.distanceKm.toStringAsFixed(0)} km • Status: ${trip.status.labelLocalized(isTamil)}',
                         style: const TextStyle(fontSize: 12, color: AppColors.secondaryText)),
@@ -122,6 +147,11 @@ class _TripsScreenState extends State<TripsScreen> {
           return t.tripCode.toLowerCase().contains(q) ||
               t.pickupCompanyName.toLowerCase().contains(q) ||
               t.destinationCompanyName.toLowerCase().contains(q) ||
+              t.tripCategory.label.toLowerCase().contains(q) ||
+              t.pickupLocationType.shortLabel.toLowerCase().contains(q) ||
+              t.destinationLocationType.shortLabel.toLowerCase().contains(q) ||
+              t.pickupAddress.toLowerCase().contains(q) ||
+              t.destinationAddress.toLowerCase().contains(q) ||
               t.items.any((i) => i.itemName.toLowerCase().contains(q));
         }).toList();
 
@@ -195,9 +225,25 @@ class _TripsScreenState extends State<TripsScreen> {
                               ),
                               subtitle: Padding(
                                 padding: const EdgeInsets.only(top: 4),
-                                child: Text(
-                                  '${trip.tripCode} • ${trip.items.length} item(s) • ${trip.distanceKm.toStringAsFixed(0)} km',
-                                  style: const TextStyle(fontSize: 12),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      '${trip.pickupLocationType.shortLabel} → ${trip.destinationLocationType.shortLabel} • ${trip.tripCategory.label}',
+                                      style: const TextStyle(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppColors.primaryBlue,
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      '${trip.tripCode} • ${trip.items.length} item(s) • ${trip.distanceKm.toStringAsFixed(0)} km',
+                                      style: const TextStyle(fontSize: 12),
+                                    ),
+                                  ],
                                 ),
                               ),
                               trailing: Column(
