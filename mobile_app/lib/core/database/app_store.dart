@@ -1,4 +1,4 @@
-import 'dart:convert';
+﻿import 'dart:convert';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
 import '../models/business_models.dart';
@@ -50,7 +50,7 @@ class AppStore extends ChangeNotifier {
   bool _isSyncing = false;
   String _userRole = 'driver'; // V1 active roles: 'driver' | 'main_admin'
   DateTime? _lastSyncedAt;
-  int _tripCounter = 43;
+  int _tripCounter = 0;
 
   final List<CompanyRecord> _companies = [];
   final List<TripRecord> _trips = [];
@@ -62,9 +62,8 @@ class AppStore extends ChangeNotifier {
   final List<SyncLogEntry> _syncLogs = [];
   bool _simulateSyncFailure = false;
 
-  AppStore() {
-    _seedInitialDemoRecords();
-  }
+  /// Clean production-ready constructor — zero hardcoded sample/demo data.
+  AppStore();
 
   /// Creates an empty store ready to hydrate from persisted snapshot JSON.
   AppStore.empty();
@@ -94,182 +93,6 @@ class AppStore extends ChangeNotifier {
   List<SyncOutboxItem> get outbox => List.unmodifiable(_outbox);
   List<SyncConflict> get conflicts => List.unmodifiable(_conflicts);
   List<SyncLogEntry> get syncLogs => List.unmodifiable(_syncLogs);
-
-  void _seedInitialDemoRecords() {
-    final now = DateTime.now();
-    _lastSyncedAt = now.subtract(const Duration(minutes: 12));
-
-    _companies.addAll([
-      const CompanyRecord(
-        id: 'c1',
-        name: 'Sri Murugan Steel Works',
-        contactPerson: 'Senthil Kumar',
-        phone: '+91 98401 22310',
-        location: 'Ambattur, Chennai',
-        syncStatus: SyncStatus.synced,
-      ),
-      const CompanyRecord(
-        id: 'c2',
-        name: 'Kaveri Precision Tools',
-        contactPerson: 'Ramesh Babu',
-        phone: '+91 94442 18765',
-        location: 'Guindy, Chennai',
-        syncStatus: SyncStatus.synced,
-      ),
-      const CompanyRecord(
-        id: 'c3',
-        name: 'Lakshmi Foundry Pvt Ltd',
-        contactPerson: 'Meenakshi Sundaram',
-        phone: '+91 98412 55901',
-        location: 'Thirumudivakkam',
-        syncStatus: SyncStatus.synced,
-      ),
-      const CompanyRecord(
-        id: 'c4',
-        name: 'Apex Auto Components',
-        contactPerson: 'Karthik Raj',
-        phone: '+91 97890 44123',
-        location: 'Sriperumbudur',
-        syncStatus: SyncStatus.synced,
-      ),
-    ]);
-
-    _trips.addAll([
-      TripRecord(
-        id: 't1',
-        tripCode: 'TRP-2026-041',
-        tripDate: DateTime(now.year, now.month, now.day),
-        pickupCompanyId: 'c1',
-        pickupCompanyName: 'Sri Murugan Steel Works',
-        destinationCompanyId: 'c2',
-        destinationCompanyName: 'Kaveri Precision Tools',
-        items: const [
-          TripItem(id: 'i1', itemName: 'Metal rods', quantity: 500, unit: 'kg'),
-          TripItem(id: 'i2', itemName: 'Machine patterns', quantity: 2, unit: 'units'),
-        ],
-        distanceKm: 28,
-        baseCharge: 2200,
-        additionalCharge: 300,
-        status: TripStatus.completed,
-        syncStatus: SyncStatus.synced,
-        updatedAt: now,
-      ),
-      TripRecord(
-        id: 't2',
-        tripCode: 'TRP-2026-042',
-        tripDate: DateTime(now.year, now.month, now.day),
-        pickupCompanyId: 'c3',
-        pickupCompanyName: 'Lakshmi Foundry Pvt Ltd',
-        destinationCompanyId: 'c4',
-        destinationCompanyName: 'Apex Auto Components',
-        items: const [
-          TripItem(id: 'i3', itemName: 'Cast iron housings', quantity: 420, unit: 'kg'),
-        ],
-        distanceKm: 34,
-        baseCharge: 3000,
-        status: TripStatus.completed,
-        syncStatus: SyncStatus.synced,
-        updatedAt: now,
-      ),
-      TripRecord(
-        id: 't3',
-        tripCode: 'TRP-2026-043',
-        tripDate: DateTime(now.year, now.month, now.day),
-        pickupCompanyId: 'c2',
-        pickupCompanyName: 'Kaveri Precision Tools',
-        destinationCompanyId: 'c1',
-        destinationCompanyName: 'Sri Murugan Steel Works',
-        items: const [
-          TripItem(id: 'i4', itemName: 'Machinery components', quantity: 180, unit: 'kg'),
-        ],
-        distanceKm: 22,
-        baseCharge: 1800,
-        status: TripStatus.inProgress,
-        syncStatus: SyncStatus.pending,
-        updatedAt: now,
-      ),
-    ]);
-
-    _outbox.add(
-      SyncOutboxItem(
-        id: generateUuidV4(),
-        entityType: 'trip',
-        entityId: 't3',
-        operation: 'UPSERT',
-        summary: 'TRP-2026-043 (₹1,800)',
-        createdAt: now,
-      ),
-    );
-
-    _payments.addAll([
-      PaymentRecord(
-        id: 'p1',
-        tripId: 't1',
-        tripCode: 'TRP-2026-041',
-        companyId: 'c1',
-        companyName: 'Sri Murugan Steel Works',
-        paymentDate: DateTime(now.year, now.month, now.day),
-        amount: 1500,
-        method: PaymentMethod.cash,
-        syncStatus: SyncStatus.synced,
-      ),
-      PaymentRecord(
-        id: 'p2',
-        tripId: 't2',
-        tripCode: 'TRP-2026-042',
-        companyId: 'c3',
-        companyName: 'Lakshmi Foundry Pvt Ltd',
-        paymentDate: DateTime(now.year, now.month, now.day),
-        amount: 3000,
-        method: PaymentMethod.upi,
-        referenceNo: 'UPI4356129081',
-        syncStatus: SyncStatus.synced,
-      ),
-    ]);
-
-    _fuelRecords.add(
-      FuelRecord(
-        id: 'f1',
-        purchaseDate: now.subtract(const Duration(days: 1)),
-        fuelStation: 'IndianOil — Ambattur OT',
-        litres: 32,
-        pricePerLitre: 92.39,
-        odometerReading: 48240,
-        method: PaymentMethod.upi,
-        syncStatus: SyncStatus.synced,
-      ),
-    );
-
-    _expenses.addAll([
-      ExpenseRecord(
-        id: 'e1',
-        expenseDate: now.subtract(const Duration(days: 4)),
-        category: 'Vehicle Servicing',
-        description: 'Oil filter & brake pad check',
-        vendor: 'Sakthi Auto Garage',
-        amount: 3200,
-        method: PaymentMethod.cash,
-        syncStatus: SyncStatus.synced,
-      ),
-      ExpenseRecord(
-        id: 'e2',
-        expenseDate: now.subtract(const Duration(days: 9)),
-        category: 'Tyre Replacement',
-        description: 'Rear left tyre rotation & patch',
-        vendor: 'Madras Tyre Care',
-        amount: 650,
-        method: PaymentMethod.upi,
-        syncStatus: SyncStatus.synced,
-      ),
-    ]);
-
-    _syncLogs.add(
-      SyncLogEntry(
-        timestamp: _lastSyncedAt!,
-        message: 'Initial demo snapshot loaded (Phase 3 offline-first engine ready).',
-      ),
-    );
-  }
 
   // ---- Computed Financial Queries (match PostgreSQL RPC rules) ----
   double paidForTrip(String tripId) => _payments
@@ -450,7 +273,7 @@ class AppStore extends ChangeNotifier {
       'trip',
       record.id,
       'UPSERT',
-      '$code (₹${record.totalRevenue.toStringAsFixed(0)})',
+      '$code (â‚¹${record.totalRevenue.toStringAsFixed(0)})',
     );
     notifyListeners();
     return record;
@@ -467,7 +290,7 @@ class AppStore extends ChangeNotifier {
       updatedAt: DateTime.now(),
     );
     _trips[idx] = updated;
-    _enqueue('trip', updated.id, 'UPSERT', '${updated.tripCode} → ${newStatus.label}');
+    _enqueue('trip', updated.id, 'UPSERT', '${updated.tripCode} â†’ ${newStatus.label}');
     notifyListeners();
   }
 
@@ -482,7 +305,7 @@ class AppStore extends ChangeNotifier {
       throw StateError('Forbidden: Only drivers can record payments.');
     }
     if (amount <= 0) {
-      throw ArgumentError('Payment amount must be greater than ₹0.');
+      throw ArgumentError('Payment amount must be greater than â‚¹0.');
     }
     final trip = _trips.firstWhere(
       (t) => t.id == tripId && t.deletedAt == null,
@@ -494,7 +317,7 @@ class AppStore extends ChangeNotifier {
     final remaining = balanceForTrip(trip);
     if (amount > remaining + 0.001) {
       throw ArgumentError(
-        'Payment (₹${amount.toStringAsFixed(0)}) exceeds remaining balance (₹${remaining.toStringAsFixed(0)}).',
+        'Payment (â‚¹${amount.toStringAsFixed(0)}) exceeds remaining balance (â‚¹${remaining.toStringAsFixed(0)}).',
       );
     }
 
@@ -515,7 +338,7 @@ class AppStore extends ChangeNotifier {
       'payment',
       payment.id,
       'UPSERT',
-      '${trip.tripCode} — ₹${amount.toStringAsFixed(0)} (${method.label})',
+      '${trip.tripCode} â€” â‚¹${amount.toStringAsFixed(0)} (${method.label})',
     );
     notifyListeners();
     return payment;
@@ -550,7 +373,7 @@ class AppStore extends ChangeNotifier {
       'fuel_record',
       record.id,
       'UPSERT',
-      '${litres.toStringAsFixed(1)} L — ₹${record.totalAmount.toStringAsFixed(0)}',
+      '${litres.toStringAsFixed(1)} L â€” â‚¹${record.totalAmount.toStringAsFixed(0)}',
     );
     notifyListeners();
     return record;
@@ -568,7 +391,7 @@ class AppStore extends ChangeNotifier {
       throw StateError('Forbidden: Only drivers can log vehicle expenses.');
     }
     if (amount <= 0) {
-      throw ArgumentError('Expense amount must be greater than ₹0.');
+      throw ArgumentError('Expense amount must be greater than â‚¹0.');
     }
     if (description.trim().length < 2) {
       throw ArgumentError('Please enter a short description.');
@@ -588,7 +411,7 @@ class AppStore extends ChangeNotifier {
       'expense',
       record.id,
       'UPSERT',
-      '$category — ₹${amount.toStringAsFixed(0)}',
+      '$category â€” â‚¹${amount.toStringAsFixed(0)}',
     );
     notifyListeners();
     return record;
@@ -601,7 +424,7 @@ class AppStore extends ChangeNotifier {
     final paid = paidForTrip(tripId);
     if (paid > 0) {
       throw StateError(
-        'Cannot delete trip with recorded payments (₹${paid.toStringAsFixed(0)}). Reverse or review payments first.',
+        'Cannot delete trip with recorded payments (â‚¹${paid.toStringAsFixed(0)}). Reverse or review payments first.',
       );
     }
     final current = _trips[idx];
@@ -638,7 +461,7 @@ class AppStore extends ChangeNotifier {
       if (idx != -1) {
         final t = _trips[idx];
         localVersion = t.version;
-        localSummary = '${t.tripCode} • ₹${t.totalRevenue.toStringAsFixed(0)} (v${t.version})';
+        localSummary = '${t.tripCode} â€¢ â‚¹${t.totalRevenue.toStringAsFixed(0)} (v${t.version})';
         _trips[idx] = t.copyWith(syncStatus: SyncStatus.conflict);
       }
     }
@@ -843,8 +666,8 @@ class AppStore extends ChangeNotifier {
       SyncLogEntry(
         timestamp: DateTime.now(),
         message: _isOnline
-            ? 'Network restored — ready to sync ${_outbox.length} pending item(s).'
-            : 'Offline mode enabled — new records save safely to local queue.',
+            ? 'Network restored â€” ready to sync ${_outbox.length} pending item(s).'
+            : 'Offline mode enabled â€” new records save safely to local queue.',
       ),
     );
     notifyListeners();
@@ -905,7 +728,7 @@ class AppStore extends ChangeNotifier {
       for (var i = 0; i < _outbox.length; i++) {
         _outbox[i] = _outbox[i].copyWith(
           retryCount: _outbox[i].retryCount + 1,
-          lastError: 'Simulated transient network timeout — queued for retry.',
+          lastError: 'Simulated transient network timeout â€” queued for retry.',
         );
       }
       _isSyncing = false;
@@ -913,7 +736,7 @@ class AppStore extends ChangeNotifier {
         0,
         SyncLogEntry(
           timestamp: DateTime.now(),
-          message: 'Sync failed transiently — ${_outbox.length} item(s) retained with incremented retry count.',
+          message: 'Sync failed transiently â€” ${_outbox.length} item(s) retained with incremented retry count.',
           isError: true,
         ),
       );

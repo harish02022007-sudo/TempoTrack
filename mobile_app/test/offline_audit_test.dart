@@ -2,9 +2,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tempotrack_mobile/core/database/app_store.dart';
 import 'package:tempotrack_mobile/core/models/business_models.dart';
 
+AppStore _createStoreWithCompanies() {
+  final store = AppStore();
+  store.addCompany(name: 'Alpha Metals', contactPerson: 'A', phone: '9000000001', location: 'Ambattur');
+  store.addCompany(name: 'Beta Tools', contactPerson: 'B', phone: '9000000002', location: 'Guindy');
+  return store;
+}
+
 void main() {
   test('App restart snapshot preserves offline trips and pending Outbox queue', () {
-    final store1 = AppStore();
+    final store1 = _createStoreWithCompanies();
     store1.toggleOnlineStatus(); // go offline
     final added = store1.addTrip(
       tripDate: DateTime(2026, 12, 21),
@@ -17,7 +24,6 @@ void main() {
 
     final snapshot = store1.exportSnapshotJson();
 
-    // Simulate brand-new app launch
     final store2 = AppStore.empty();
     store2.importSnapshotJson(snapshot);
 
@@ -27,7 +33,7 @@ void main() {
   });
 
   test('Duplicate Outbox entries are coalesced into a single idempotent entry', () {
-    final store = AppStore();
+    final store = _createStoreWithCompanies();
     final trip = store.addTrip(
       tripDate: DateTime(2026, 12, 21),
       pickupCompany: store.companies[0],
@@ -46,7 +52,7 @@ void main() {
   });
 
   test('Transient sync failure retains records and increments retryCount', () async {
-    final store = AppStore();
+    final store = _createStoreWithCompanies();
     store.setSimulateSyncFailure(true);
     final before = store.pendingSyncCount;
     expect(before, greaterThan(0));
@@ -56,7 +62,6 @@ void main() {
     expect(store.pendingSyncCount, before);
     expect(store.outbox.every((o) => o.retryCount == 1 && o.lastError != null), isTrue);
 
-    // Recover and sync successfully
     store.setSimulateSyncFailure(false);
     final recovered = await store.syncNow();
     expect(recovered, before);
@@ -64,8 +69,15 @@ void main() {
   });
 
   test('Version conflict preserves both versions until explicitly resolved', () {
-    final store = AppStore();
-    final trip = store.trips.first;
+    final store = _createStoreWithCompanies();
+    final trip = store.addTrip(
+      tripDate: DateTime(2026, 12, 21),
+      pickupCompany: store.companies[0],
+      destinationCompany: store.companies[1],
+      items: const [TripItem(id: 'c1', itemName: 'Rods', quantity: 100, unit: 'kg')],
+      distanceKm: 10,
+      baseCharge: 1200,
+    );
     final conflict = store.recordVersionConflict(
       entityType: 'trip',
       entityId: trip.id,
@@ -74,25 +86,31 @@ void main() {
     );
 
     expect(store.conflictCount, 1);
-    expect(
-      store.trips.firstWhere((t) => t.id == trip.id).syncStatus,
-      SyncStatus.conflict,
-    );
+    expect(store.trips.firstWhere((t) => t.id == trip.id).syncStatus, SyncStatus.conflict);
 
     store.resolveConflict(conflictId: conflict.id, keepLocal: true);
     expect(store.conflictCount, 0);
-    expect(
-      store.trips.firstWhere((t) => t.id == trip.id).syncStatus,
-      SyncStatus.pending,
-    );
+    expect(store.trips.firstWhere((t) => t.id == trip.id).syncStatus, SyncStatus.pending);
   });
 
   test('Financial record cannot be silently deleted when payments exist', () {
-    final store = AppStore();
-    final paidTrip = store.trips.firstWhere((t) => store.paidForTrip(t.id) > 0);
+    final store = _createStoreWithCompanies();
+    final paidTrip = store.addTrip(
+      tripDate: DateTime(2026, 12, 21),
+      pickupCompany: store.companies[0],
+      destinationCompany: store.companies[1],
+      items: const [TripItem(id: 'p1', itemName: 'Steel', quantity: 50, unit: 'kg')],
+      distanceKm: 10,
+      baseCharge: 1000,
+    );
+    store.addPayment(
+      tripId: paidTrip.id,
+      paymentDate: DateTime(2026, 12, 21),
+      amount: 500,
+      method: PaymentMethod.cash,
+    );
     expect(() => store.softDeleteTrip(paidTrip.id), throwsStateError);
 
-    // Unpaid trip can only be soft-deleted (still preserved in history!)
     final unpaid = store.addTrip(
       tripDate: DateTime(2026, 12, 21),
       pickupCompany: store.companies[0],
@@ -107,36 +125,28 @@ void main() {
   });
 
   test('Main Admin is blocked from creating payments, fuel, or expenses', () {
-    final store = AppStore();
+    final store = _createStoreWithCompanies();
+    final trip = store.addTrip(
+      tripDate: DateTime(2026, 12, 22),
+      pickupCompany: store.companies[0],
+      destinationCompany: store.companies[1],
+      items: const [TripItem(id: 'm1', itemName: 'Dies', quantity: 1, unit: 'units')],
+      distanceKm: 15,
+      baseCharge: 1500,
+    );
     store.setUserRole('main_admin');
     expect(store.isDriver, isFalse);
 
     expect(
-      () => store.addPayment(
-        tripId: store.trips.first.id,
-        paymentDate: DateTime(2026, 12, 22),
-        amount: 100,
-        method: PaymentMethod.cash,
-      ),
+      () => store.addPayment(tripId: trip.id, paymentDate: DateTime(2026, 12, 22), amount: 100, method: PaymentMethod.cash),
       throwsStateError,
     );
     expect(
-      () => store.addFuelRecord(
-        purchaseDate: DateTime(2026, 12, 22),
-        fuelStation: 'Pump',
-        litres: 10,
-        pricePerLitre: 92,
-      ),
+      () => store.addFuelRecord(purchaseDate: DateTime(2026, 12, 22), fuelStation: 'Pump', litres: 10, pricePerLitre: 92),
       throwsStateError,
     );
     expect(
-      () => store.addExpense(
-        expenseDate: DateTime(2026, 12, 22),
-        category: 'Washing',
-        description: 'Wash',
-        vendor: 'Shop',
-        amount: 200,
-      ),
+      () => store.addExpense(expenseDate: DateTime(2026, 12, 22), category: 'Washing', description: 'Wash', vendor: 'Shop', amount: 200),
       throwsStateError,
     );
   });
