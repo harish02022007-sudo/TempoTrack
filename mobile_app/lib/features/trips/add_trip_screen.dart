@@ -7,9 +7,9 @@ import '../../core/theme/app_theme.dart';
 class _DraftGoodsRow {
   final TextEditingController nameCtrl;
   final TextEditingController qtyCtrl;
-  String unit;
+  String unit = 'kg';
 
-  _DraftGoodsRow({String name = '', String qty = '1', this.unit = 'kg'})
+  _DraftGoodsRow({String name = '', String qty = '1'})
       : nameCtrl = TextEditingController(text: name),
         qtyCtrl = TextEditingController(text: qty);
 
