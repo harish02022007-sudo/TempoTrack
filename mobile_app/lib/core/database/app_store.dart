@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
 import '../models/business_models.dart';
+import '../services/supabase_service.dart';
 
 /// Generates RFC 4122 v4 UUIDs offline with zero external package overhead.
 String generateUuidV4() {
@@ -284,6 +285,30 @@ class AppStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  String _nextTripCode(int year) {
+    final prefix = 'TRP-$year-';
+    final existing = <String>{};
+    var maxNum = _tripCounter;
+    for (final t in _trips) {
+      final upper = t.tripCode.trim().toUpperCase();
+      existing.add(upper);
+      if (upper.startsWith(prefix)) {
+        final parsed = int.tryParse(upper.substring(prefix.length));
+        if (parsed != null && parsed > maxNum) {
+          maxNum = parsed;
+        }
+      }
+    }
+    var seq = maxNum + 1;
+    var code = '$prefix${seq.toString().padLeft(3, '0')}';
+    while (existing.contains(code.toUpperCase())) {
+      seq++;
+      code = '$prefix${seq.toString().padLeft(3, '0')}';
+    }
+    _tripCounter = seq;
+    return code;
+  }
+
   TripRecord addFlexibleTrip({
     required DateTime tripDate,
     TripCategory tripCategory = TripCategory.industrialGoods,
@@ -316,8 +341,7 @@ class AppStore extends ChangeNotifier {
       throw ArgumentError('Distance and charges cannot be negative.');
     }
 
-    _tripCounter++;
-    final code = 'TRP-${tripDate.year}-${_tripCounter.toString().padLeft(3, '0')}';
+    final code = _nextTripCode(tripDate.year);
     final record = TripRecord(
       id: generateUuidV4(),
       tripCode: code,
@@ -370,8 +394,7 @@ class AppStore extends ChangeNotifier {
       throw ArgumentError('Distance and charges cannot be negative.');
     }
 
-    _tripCounter++;
-    final code = 'TRP-${tripDate.year}-${_tripCounter.toString().padLeft(3, '0')}';
+    final code = _nextTripCode(tripDate.year);
     final record = TripRecord(
       id: generateUuidV4(),
       tripCode: code,
@@ -459,7 +482,7 @@ class AppStore extends ChangeNotifier {
       'payment',
       payment.id,
       'UPSERT',
-      '${trip.tripCode} â€” â‚¹${amount.toStringAsFixed(0)} (${method.label})',
+      '${trip.tripCode} — ₹${amount.toStringAsFixed(0)} (${method.label})',
     );
     notifyListeners();
     return payment;
@@ -494,7 +517,7 @@ class AppStore extends ChangeNotifier {
       'fuel_record',
       record.id,
       'UPSERT',
-      '${litres.toStringAsFixed(1)} L â€” â‚¹${record.totalAmount.toStringAsFixed(0)}',
+      '${litres.toStringAsFixed(1)} L — ₹${record.totalAmount.toStringAsFixed(0)}',
     );
     notifyListeners();
     return record;
@@ -532,7 +555,7 @@ class AppStore extends ChangeNotifier {
       'expense',
       record.id,
       'UPSERT',
-      '$category â€” â‚¹${amount.toStringAsFixed(0)}',
+      '$category — ₹${amount.toStringAsFixed(0)}',
     );
     notifyListeners();
     return record;
@@ -646,6 +669,21 @@ class AppStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  void resetForAccount() {
+    _tripCounter = 0;
+    _lastSyncedAt = null;
+    _companies.clear();
+    _customers.clear();
+    _trips.clear();
+    _payments.clear();
+    _fuelRecords.clear();
+    _expenses.clear();
+    _outbox.clear();
+    _conflicts.clear();
+    _syncLogs.clear();
+    notifyListeners();
+  }
+
   // ---- App Restart Snapshot Persistence (JSON-serializable) ----
   String exportSnapshotJson() {
     final payload = {
@@ -662,15 +700,38 @@ class AppStore extends ChangeNotifier {
                 'syncStatus': c.syncStatus.name,
               })
           .toList(),
+      'customers': _customers
+          .map((c) => {
+                'id': c.id,
+                'customerType': c.customerType.name,
+                'customerName': c.customerName,
+                'phone': c.phone,
+                'address': c.address,
+                'notes': c.notes,
+                'syncStatus': c.syncStatus.name,
+                'deletedAt': c.deletedAt?.toIso8601String(),
+              })
+          .toList(),
       'trips': _trips
           .map((t) => {
                 'id': t.id,
                 'tripCode': t.tripCode,
                 'tripDate': t.tripDate.toIso8601String(),
+                'tripCategory': t.tripCategory.name,
                 'pickupCompanyId': t.pickupCompanyId,
                 'pickupCompanyName': t.pickupCompanyName,
+                'pickupLocationType': t.pickupLocationType.name,
+                'pickupCustomerId': t.pickupCustomerId,
+                'pickupAddress': t.pickupAddress,
+                'pickupContactName': t.pickupContactName,
+                'pickupPhone': t.pickupPhone,
                 'destinationCompanyId': t.destinationCompanyId,
                 'destinationCompanyName': t.destinationCompanyName,
+                'destinationLocationType': t.destinationLocationType.name,
+                'destinationCustomerId': t.destinationCustomerId,
+                'destinationAddress': t.destinationAddress,
+                'destinationContactName': t.destinationContactName,
+                'destinationPhone': t.destinationPhone,
                 'items': t.items.map((i) => i.toJson()).toList(),
                 'distanceKm': t.distanceKm,
                 'baseCharge': t.baseCharge,
@@ -681,6 +742,44 @@ class AppStore extends ChangeNotifier {
                 'syncStatus': t.syncStatus.name,
                 'updatedAt': t.updatedAt.toIso8601String(),
                 'deletedAt': t.deletedAt?.toIso8601String(),
+              })
+          .toList(),
+      'payments': _payments
+          .map((p) => {
+                'id': p.id,
+                'tripId': p.tripId,
+                'tripCode': p.tripCode,
+                'companyId': p.companyId,
+                'companyName': p.companyName,
+                'paymentDate': p.paymentDate.toIso8601String(),
+                'amount': p.amount,
+                'method': p.method.name,
+                'referenceNo': p.referenceNo,
+                'syncStatus': p.syncStatus.name,
+              })
+          .toList(),
+      'fuelRecords': _fuelRecords
+          .map((f) => {
+                'id': f.id,
+                'purchaseDate': f.purchaseDate.toIso8601String(),
+                'fuelStation': f.fuelStation,
+                'litres': f.litres,
+                'pricePerLitre': f.pricePerLitre,
+                'odometerReading': f.odometerReading,
+                'method': f.method.name,
+                'syncStatus': f.syncStatus.name,
+              })
+          .toList(),
+      'expenses': _expenses
+          .map((e) => {
+                'id': e.id,
+                'expenseDate': e.expenseDate.toIso8601String(),
+                'category': e.category,
+                'description': e.description,
+                'vendor': e.vendor,
+                'amount': e.amount,
+                'method': e.method.name,
+                'syncStatus': e.syncStatus.name,
               })
           .toList(),
       'outbox': _outbox
@@ -701,7 +800,7 @@ class AppStore extends ChangeNotifier {
 
   void importSnapshotJson(String jsonStr) {
     final map = jsonDecode(jsonStr) as Map<String, dynamic>;
-    _tripCounter = (map['tripCounter'] as int?) ?? 43;
+    _tripCounter = (map['tripCounter'] as int?) ?? 0;
     final last = map['lastSyncedAt'] as String?;
     _lastSyncedAt = last != null ? DateTime.parse(last) : null;
 
@@ -717,6 +816,27 @@ class AppStore extends ChangeNotifier {
           location: m['location'] as String,
           version: (m['version'] as int?) ?? 1,
           syncStatus: SyncStatus.values.byName(m['syncStatus'] as String),
+        );
+      }));
+
+    _customers
+      ..clear()
+      ..addAll(((map['customers'] as List<dynamic>?) ?? []).map((raw) {
+        final m = raw as Map<String, dynamic>;
+        final del = m['deletedAt'] as String?;
+        return CustomerRecord(
+          id: m['id'] as String,
+          customerType: CustomerType.values.byName(
+            (m['customerType'] as String?) ?? CustomerType.individual.name,
+          ),
+          customerName: m['customerName'] as String,
+          phone: (m['phone'] as String?) ?? '',
+          address: (m['address'] as String?) ?? '',
+          notes: (m['notes'] as String?) ?? '',
+          syncStatus: SyncStatus.values.byName(
+            (m['syncStatus'] as String?) ?? SyncStatus.pending.name,
+          ),
+          deletedAt: del != null ? DateTime.parse(del) : null,
         );
       }));
 
@@ -738,10 +858,27 @@ class AppStore extends ChangeNotifier {
           id: m['id'] as String,
           tripCode: m['tripCode'] as String,
           tripDate: DateTime.parse(m['tripDate'] as String),
+          tripCategory: TripCategory.values.byName(
+            (m['tripCategory'] as String?) ?? TripCategory.industrialGoods.name,
+          ),
           pickupCompanyId: m['pickupCompanyId'] as String,
           pickupCompanyName: m['pickupCompanyName'] as String,
+          pickupLocationType: LocationType.values.byName(
+            (m['pickupLocationType'] as String?) ?? LocationType.company.name,
+          ),
+          pickupCustomerId: m['pickupCustomerId'] as String?,
+          pickupAddress: (m['pickupAddress'] as String?) ?? '',
+          pickupContactName: (m['pickupContactName'] as String?) ?? '',
+          pickupPhone: (m['pickupPhone'] as String?) ?? '',
           destinationCompanyId: m['destinationCompanyId'] as String,
           destinationCompanyName: m['destinationCompanyName'] as String,
+          destinationLocationType: LocationType.values.byName(
+            (m['destinationLocationType'] as String?) ?? LocationType.company.name,
+          ),
+          destinationCustomerId: m['destinationCustomerId'] as String?,
+          destinationAddress: (m['destinationAddress'] as String?) ?? '',
+          destinationContactName: (m['destinationContactName'] as String?) ?? '',
+          destinationPhone: (m['destinationPhone'] as String?) ?? '',
           items: items,
           distanceKm: (m['distanceKm'] as num).toDouble(),
           baseCharge: (m['baseCharge'] as num).toDouble(),
@@ -752,6 +889,66 @@ class AppStore extends ChangeNotifier {
           syncStatus: SyncStatus.values.byName(m['syncStatus'] as String),
           updatedAt: DateTime.parse(m['updatedAt'] as String),
           deletedAt: del != null ? DateTime.parse(del) : null,
+        );
+      }));
+
+    _payments
+      ..clear()
+      ..addAll(((map['payments'] as List<dynamic>?) ?? []).map((raw) {
+        final m = raw as Map<String, dynamic>;
+        return PaymentRecord(
+          id: m['id'] as String,
+          tripId: m['tripId'] as String,
+          tripCode: m['tripCode'] as String,
+          companyId: m['companyId'] as String,
+          companyName: m['companyName'] as String,
+          paymentDate: DateTime.parse(m['paymentDate'] as String),
+          amount: (m['amount'] as num).toDouble(),
+          method: PaymentMethod.values.byName(m['method'] as String),
+          referenceNo: (m['referenceNo'] as String?) ?? '',
+          syncStatus: SyncStatus.values.byName(
+            (m['syncStatus'] as String?) ?? SyncStatus.pending.name,
+          ),
+        );
+      }));
+
+    _fuelRecords
+      ..clear()
+      ..addAll(((map['fuelRecords'] as List<dynamic>?) ?? []).map((raw) {
+        final m = raw as Map<String, dynamic>;
+        return FuelRecord(
+          id: m['id'] as String,
+          purchaseDate: DateTime.parse(m['purchaseDate'] as String),
+          fuelStation: m['fuelStation'] as String,
+          litres: (m['litres'] as num).toDouble(),
+          pricePerLitre: (m['pricePerLitre'] as num).toDouble(),
+          odometerReading: (m['odometerReading'] as num?)?.toDouble(),
+          method: PaymentMethod.values.byName(
+            (m['method'] as String?) ?? PaymentMethod.cash.name,
+          ),
+          syncStatus: SyncStatus.values.byName(
+            (m['syncStatus'] as String?) ?? SyncStatus.pending.name,
+          ),
+        );
+      }));
+
+    _expenses
+      ..clear()
+      ..addAll(((map['expenses'] as List<dynamic>?) ?? []).map((raw) {
+        final m = raw as Map<String, dynamic>;
+        return ExpenseRecord(
+          id: m['id'] as String,
+          expenseDate: DateTime.parse(m['expenseDate'] as String),
+          category: m['category'] as String,
+          description: m['description'] as String,
+          vendor: m['vendor'] as String,
+          amount: (m['amount'] as num).toDouble(),
+          method: PaymentMethod.values.byName(
+            (m['method'] as String?) ?? PaymentMethod.cash.name,
+          ),
+          syncStatus: SyncStatus.values.byName(
+            (m['syncStatus'] as String?) ?? SyncStatus.pending.name,
+          ),
         );
       }));
 
@@ -824,6 +1021,221 @@ class AppStore extends ChangeNotifier {
     );
   }
 
+  TripCategory _parseTripCategory(String? label) => switch (label) {
+        'House Shifting' => TripCategory.houseShifting,
+        'Furniture Delivery' => TripCategory.furnitureDelivery,
+        'Commercial Delivery' => TripCategory.commercialDelivery,
+        'Warehouse Transport' => TripCategory.warehouseTransport,
+        'Other' => TripCategory.other,
+        _ => TripCategory.industrialGoods,
+      };
+
+  TripStatus _parseTripStatus(String? label) => switch (label) {
+        'Planned' => TripStatus.planned,
+        'In Progress' => TripStatus.inProgress,
+        'Cancelled' => TripStatus.cancelled,
+        _ => TripStatus.completed,
+      };
+
+  PaymentMethod _parsePaymentMethod(String? label) => switch (label) {
+        'UPI' => PaymentMethod.upi,
+        'Bank Transfer' => PaymentMethod.bankTransfer,
+        'Other' => PaymentMethod.other,
+        _ => PaymentMethod.cash,
+      };
+
+  LocationType _parseLocationType(String? name) => switch (name) {
+        'house' => LocationType.house,
+        'shop' => LocationType.shop,
+        'warehouse' => LocationType.warehouse,
+        _ => LocationType.company,
+      };
+
+  /// Loads the driver's real records from Supabase PostgreSQL.
+  void hydrateFromRemote(Map<String, dynamic> data) {
+    final rawCompanies = (data['companies'] as List<dynamic>?) ?? [];
+    final rawCustomers = (data['customers'] as List<dynamic>?) ?? [];
+    final rawTrips = (data['trips'] as List<dynamic>?) ?? [];
+    final rawItems = (data['trip_items'] as List<dynamic>?) ?? [];
+    final rawPayments = (data['payments'] as List<dynamic>?) ?? [];
+    final rawFuel = (data['fuel_records'] as List<dynamic>?) ?? [];
+    final rawExpenses = (data['expenses'] as List<dynamic>?) ?? [];
+
+    final compMap = <String, String>{};
+    _companies
+      ..clear()
+      ..addAll(rawCompanies.map((r) {
+        final m = r as Map<String, dynamic>;
+        final id = m['id'] as String;
+        final name = m['name'] as String;
+        compMap[id] = name;
+        return CompanyRecord(
+          id: id,
+          name: name,
+          contactPerson: (m['contact_person'] as String?) ?? '',
+          phone: (m['phone'] as String?) ?? '',
+          location: (m['location'] as String?) ?? '',
+          version: (m['version'] as int?) ?? 1,
+          syncStatus: SyncStatus.synced,
+        );
+      }));
+
+    _customers
+      ..clear()
+      ..addAll(rawCustomers.map((r) {
+        final m = r as Map<String, dynamic>;
+        final del = m['deleted_at'] as String?;
+        return CustomerRecord(
+          id: m['id'] as String,
+          customerType: (m['customer_type'] as String?) == 'business'
+              ? CustomerType.business
+              : CustomerType.individual,
+          customerName: m['customer_name'] as String,
+          phone: (m['phone'] as String?) ?? '',
+          address: (m['address'] as String?) ?? '',
+          notes: (m['notes'] as String?) ?? '',
+          syncStatus: SyncStatus.synced,
+          deletedAt: del != null ? DateTime.parse(del) : null,
+        );
+      }));
+
+    final itemsByTrip = <String, List<TripItem>>{};
+    for (final r in rawItems) {
+      final m = r as Map<String, dynamic>;
+      final tid = m['trip_id'] as String;
+      itemsByTrip.putIfAbsent(tid, () => []).add(
+            TripItem(
+              id: m['id'] as String,
+              itemName: m['item_name'] as String,
+              quantity: (m['quantity'] as num).toDouble(),
+              unit: (m['unit'] as String?) ?? 'kg',
+            ),
+          );
+    }
+
+    final tripCodeById = <String, String>{};
+    final tripNameById = <String, String>{};
+    _trips
+      ..clear()
+      ..addAll(rawTrips.map((r) {
+        final m = r as Map<String, dynamic>;
+        final id = m['id'] as String;
+        final code = m['trip_code'] as String;
+        final pickupCompId = (m['pickup_company_id'] as String?) ?? '';
+        final destCompId = (m['destination_company_id'] as String?) ?? '';
+        final pickupName = (m['pickup_location_name'] as String?) ??
+            compMap[pickupCompId] ??
+            (m['pickup_location'] as String?) ??
+            'Pickup';
+        final destName = (m['destination_location_name'] as String?) ??
+            compMap[destCompId] ??
+            (m['destination_location'] as String?) ??
+            'Destination';
+        final del = m['deleted_at'] as String?;
+        final updated = m['updated_at'] as String?;
+        tripCodeById[id] = code;
+        tripNameById[id] = pickupName;
+        return TripRecord(
+          id: id,
+          tripCode: code,
+          tripDate: DateTime.parse(m['trip_date'] as String),
+          tripCategory: _parseTripCategory(m['trip_category'] as String?),
+          pickupCompanyId: pickupCompId,
+          pickupCompanyName: pickupName,
+          pickupLocationType: _parseLocationType(m['pickup_location_type'] as String?),
+          pickupCustomerId: m['pickup_customer_id'] as String?,
+          pickupAddress: (m['pickup_address'] as String?) ?? (m['pickup_location'] as String?) ?? '',
+          pickupContactName: (m['pickup_contact_name'] as String?) ?? '',
+          pickupPhone: (m['pickup_phone'] as String?) ?? '',
+          destinationCompanyId: destCompId,
+          destinationCompanyName: destName,
+          destinationLocationType: _parseLocationType(m['destination_location_type'] as String?),
+          destinationCustomerId: m['destination_customer_id'] as String?,
+          destinationAddress: (m['destination_address'] as String?) ?? (m['destination_location'] as String?) ?? '',
+          destinationContactName: (m['destination_contact_name'] as String?) ?? '',
+          destinationPhone: (m['destination_phone'] as String?) ?? '',
+          items: itemsByTrip[id] ?? const [],
+          distanceKm: (m['distance_km'] as num?)?.toDouble() ?? 0,
+          baseCharge: (m['base_charge'] as num?)?.toDouble() ?? 0,
+          additionalCharge: (m['additional_charge'] as num?)?.toDouble() ?? 0,
+          status: _parseTripStatus(m['status'] as String?),
+          notes: (m['notes'] as String?) ?? '',
+          version: (m['version'] as int?) ?? 1,
+          syncStatus: SyncStatus.synced,
+          updatedAt: updated != null ? DateTime.parse(updated) : DateTime.now(),
+          deletedAt: del != null ? DateTime.parse(del) : null,
+        );
+      }));
+    _tripCounter = _trips.fold<int>(0, (maxVal, t) {
+      final parts = t.tripCode.split('-');
+      final n = parts.length >= 3 ? int.tryParse(parts.last) : null;
+      return (n != null && n > maxVal) ? n : maxVal;
+    });
+
+    _payments
+      ..clear()
+      ..addAll(rawPayments.map((r) {
+        final m = r as Map<String, dynamic>;
+        final tid = m['trip_id'] as String;
+        final cid = (m['company_id'] as String?) ?? '';
+        return PaymentRecord(
+          id: m['id'] as String,
+          tripId: tid,
+          tripCode: tripCodeById[tid] ?? '',
+          companyId: cid,
+          companyName: compMap[cid] ?? tripNameById[tid] ?? '',
+          paymentDate: DateTime.parse(m['payment_date'] as String),
+          amount: (m['amount'] as num).toDouble(),
+          method: _parsePaymentMethod(m['payment_method'] as String?),
+          referenceNo: (m['reference_no'] as String?) ?? '',
+          syncStatus: SyncStatus.synced,
+        );
+      }));
+
+    _fuelRecords
+      ..clear()
+      ..addAll(rawFuel.map((r) {
+        final m = r as Map<String, dynamic>;
+        return FuelRecord(
+          id: m['id'] as String,
+          purchaseDate: DateTime.parse(m['purchase_date'] as String),
+          fuelStation: (m['fuel_station'] as String?) ?? '',
+          litres: (m['litres'] as num).toDouble(),
+          pricePerLitre: (m['price_per_litre'] as num).toDouble(),
+          odometerReading: (m['odometer_reading'] as num?)?.toDouble(),
+          method: _parsePaymentMethod(m['payment_method'] as String?),
+          syncStatus: SyncStatus.synced,
+        );
+      }));
+
+    _expenses
+      ..clear()
+      ..addAll(rawExpenses.map((r) {
+        final m = r as Map<String, dynamic>;
+        return ExpenseRecord(
+          id: m['id'] as String,
+          expenseDate: DateTime.parse(m['expense_date'] as String),
+          category: (m['category'] as String?) ?? 'Other',
+          description: (m['description'] as String?) ?? '',
+          vendor: (m['vendor'] as String?) ?? '',
+          amount: (m['amount'] as num).toDouble(),
+          method: _parsePaymentMethod(m['payment_method'] as String?),
+          syncStatus: SyncStatus.synced,
+        );
+      }));
+
+    _outbox.clear();
+    _lastSyncedAt = DateTime.now();
+    _syncLogs.insert(
+      0,
+      SyncLogEntry(
+        timestamp: _lastSyncedAt!,
+        message: 'Loaded ${_trips.length} trip(s), ${_payments.length} payment(s) from PostgreSQL.',
+      ),
+    );
+    notifyListeners();
+  }
+
   Future<int> syncNow() async {
     if (!_isOnline) {
       _syncLogs.insert(
@@ -842,14 +1254,13 @@ class AppStore extends ChangeNotifier {
     _isSyncing = true;
     notifyListeners();
 
-    await Future<void>.delayed(const Duration(milliseconds: 250));
-
     // Handle transient network/server failure safely with retry tracking
     if (_simulateSyncFailure) {
+      await Future<void>.delayed(const Duration(milliseconds: 200));
       for (var i = 0; i < _outbox.length; i++) {
         _outbox[i] = _outbox[i].copyWith(
           retryCount: _outbox[i].retryCount + 1,
-          lastError: 'Simulated transient network timeout â€” queued for retry.',
+          lastError: 'Simulated transient network timeout — queued for retry.',
         );
       }
       _isSyncing = false;
@@ -857,7 +1268,7 @@ class AppStore extends ChangeNotifier {
         0,
         SyncLogEntry(
           timestamp: DateTime.now(),
-          message: 'Sync failed transiently â€” ${_outbox.length} item(s) retained with incremented retry count.',
+          message: 'Sync failed transiently — ${_outbox.length} item(s) retained with incremented retry count.',
           isError: true,
         ),
       );
@@ -865,12 +1276,101 @@ class AppStore extends ChangeNotifier {
       return 0;
     }
 
-    final count = _outbox.length;
-    final syncedIds = _outbox.map((o) => o.entityId).toSet();
+    // Real Supabase PostgreSQL sync when configured & signed in.
+    final useCloud = SupabaseService.isReady && SupabaseService.currentUser != null;
+    if (useCloud) {
+      const order = {
+        'company': 0,
+        'customer': 1,
+        'trip': 2,
+        'payment': 3,
+        'fuel_record': 4,
+        'expense': 5,
+      };
+      final pending = List<SyncOutboxItem>.from(_outbox)
+        ..sort((a, b) => (order[a.entityType] ?? 9).compareTo(order[b.entityType] ?? 9));
 
+      final succeededIds = <String>{};
+      final failed = <SyncOutboxItem>[];
+
+      for (final item in pending) {
+        try {
+          switch (item.entityType) {
+            case 'company':
+              final rec = _companies.where((c) => c.id == item.entityId).firstOrNull;
+              if (rec != null) await SupabaseService.upsertCompany(rec);
+            case 'customer':
+              final rec = _customers.where((c) => c.id == item.entityId).firstOrNull;
+              if (rec != null) await SupabaseService.upsertCustomer(rec);
+            case 'trip':
+              final rec = _trips.where((t) => t.id == item.entityId).firstOrNull;
+              if (rec != null) await SupabaseService.upsertTripWithItems(rec);
+            case 'payment':
+              final rec = _payments.where((p) => p.id == item.entityId).firstOrNull;
+              if (rec != null) await SupabaseService.upsertPayment(rec);
+            case 'fuel_record':
+              final rec = _fuelRecords.where((f) => f.id == item.entityId).firstOrNull;
+              if (rec != null) await SupabaseService.upsertFuelRecord(rec);
+            case 'expense':
+              final rec = _expenses.where((e) => e.id == item.entityId).firstOrNull;
+              if (rec != null) await SupabaseService.upsertExpense(rec);
+          }
+          succeededIds.add(item.entityId);
+        } catch (err) {
+          failed.add(item.copyWith(
+            retryCount: item.retryCount + 1,
+            lastError: err.toString(),
+          ));
+        }
+      }
+
+      _markSynced(succeededIds);
+      _outbox
+        ..clear()
+        ..addAll(failed);
+      _lastSyncedAt = DateTime.now();
+      _isSyncing = false;
+      _syncLogs.insert(
+        0,
+        SyncLogEntry(
+          timestamp: _lastSyncedAt!,
+          message: failed.isEmpty
+              ? 'Synced ${succeededIds.length} record(s) to Supabase PostgreSQL.'
+              : 'Synced ${succeededIds.length} record(s); ${failed.length} failed and retained for retry.',
+          isError: failed.isNotEmpty,
+        ),
+      );
+      notifyListeners();
+      return succeededIds.length;
+    }
+
+    // Fallback when running offline unit tests without --dart-define Supabase config.
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    final count = _outbox.length;
+    _markSynced(_outbox.map((o) => o.entityId).toSet());
+    _outbox.clear();
+    _lastSyncedAt = DateTime.now();
+    _isSyncing = false;
+    _syncLogs.insert(
+      0,
+      SyncLogEntry(
+        timestamp: _lastSyncedAt!,
+        message: 'Synced $count queued record(s) locally (Supabase not configured).',
+      ),
+    );
+    notifyListeners();
+    return count;
+  }
+
+  void _markSynced(Set<String> syncedIds) {
     for (var i = 0; i < _trips.length; i++) {
       if (syncedIds.contains(_trips[i].id) && _trips[i].syncStatus != SyncStatus.conflict) {
         _trips[i] = _trips[i].copyWith(syncStatus: SyncStatus.synced);
+      }
+    }
+    for (var i = 0; i < _customers.length; i++) {
+      if (syncedIds.contains(_customers[i].id)) {
+        _customers[i] = _customers[i].copyWith(syncStatus: SyncStatus.synced);
       }
     }
     for (var i = 0; i < _companies.length; i++) {
@@ -893,18 +1393,5 @@ class AppStore extends ChangeNotifier {
         _expenses[i] = _expenses[i].copyWith(syncStatus: SyncStatus.synced);
       }
     }
-
-    _outbox.clear();
-    _lastSyncedAt = DateTime.now();
-    _isSyncing = false;
-    _syncLogs.insert(
-      0,
-      SyncLogEntry(
-        timestamp: _lastSyncedAt!,
-        message: 'Synced $count queued record(s) idempotently (local copies preserved).',
-      ),
-    );
-    notifyListeners();
-    return count;
   }
 }

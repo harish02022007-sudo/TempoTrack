@@ -1,12 +1,25 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'core/database/app_store.dart';
 import 'core/localization/app_strings.dart';
+import 'core/services/supabase_service.dart';
 import 'core/theme/app_theme.dart';
 import 'features/authentication/welcome_screen.dart';
 import 'features/authentication/login_screen.dart';
 import 'features/dashboard/main_shell.dart';
 
-void main() {
+const String _kActiveAccountKey = 'tempotrack_active_account';
+const String _kStorePrefix = 'tempotrack_store_';
+const String _kLocaleKey = 'tempotrack_locale';
+const String _kDarkModeKey = 'tempotrack_dark_mode';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  try {
+    await SupabaseService.initialize();
+  } catch (e) {
+    SupabaseService.logDebug('Supabase init skipped/failed: $e');
+  }
   runApp(const TempoTrackApp());
 }
 
@@ -19,27 +32,201 @@ class TempoTrackApp extends StatefulWidget {
 
 class _TempoTrackAppState extends State<TempoTrackApp> {
   final AppStore _store = AppStore();
+  SharedPreferences? _prefs;
+  String? _activeAccount;
+  bool _hydrating = false;
+  bool _autoSyncQueued = false;
+  bool _initialized = false;
+
   Locale _locale = const Locale('en');
   bool _isDark = false;
   bool _showWelcome = true;
   bool _isLoggedIn = false;
 
-  void _toggleLanguage() {
-    setState(() {
-      _locale = _locale.languageCode == 'en'
-          ? const Locale('ta')
-          : const Locale('en');
-    });
+  @override
+  void initState() {
+    super.initState();
+    _store.addListener(_onStoreChanged);
+    _restoreSession();
   }
 
-  void _toggleTheme() {
+  String _storeKeyFor(String account) => '$_kStorePrefix${account.trim().toLowerCase()}';
+
+  Future<void> _restoreSession() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      _prefs = prefs;
+
+      // Always restore user's saved theme & language preference (even before login).
+      final savedLocale = prefs.getString(_kLocaleKey);
+      final savedDark = prefs.getBool(_kDarkModeKey);
+      if (savedLocale == 'ta' || savedLocale == 'en') {
+        _locale = Locale(savedLocale!);
+      }
+      if (savedDark != null) {
+        _isDark = savedDark;
+      }
+
+      // 1. Prefer live Supabase Auth session when configured.
+      if (SupabaseService.isReady && SupabaseService.currentUser != null) {
+        final email = (SupabaseService.currentUser!.email ?? 'driver').toLowerCase();
+        _activeAccount = email;
+        _hydrateStoreFor(email);
+        await _syncAndPullFromPostgres();
+        if (mounted) {
+          setState(() {
+            _showWelcome = false;
+            _isLoggedIn = true;
+            _initialized = true;
+          });
+        }
+        return;
+      }
+
+      // 2. Fallback to saved local session email when running offline/local-only.
+      if (!SupabaseService.isReady) {
+        final savedAccount = prefs.getString(_kActiveAccountKey);
+        if (savedAccount != null && savedAccount.isNotEmpty) {
+          _activeAccount = savedAccount;
+          _hydrateStoreFor(savedAccount);
+          if (mounted) {
+            setState(() {
+              _showWelcome = false;
+              _isLoggedIn = true;
+              _initialized = true;
+            });
+          }
+          return;
+        }
+      }
+    } catch (e) {
+      SupabaseService.logDebug('Restore session error: $e');
+    }
+    if (mounted) {
+      setState(() => _initialized = true);
+    }
+  }
+
+  Future<void> _syncAndPullFromPostgres() async {
+    if (!SupabaseService.isReady || SupabaseService.currentUser == null) return;
+    try {
+      await SupabaseService.ensureDriverWorkspace();
+      if (_store.pendingSyncCount > 0 && _store.isOnline) {
+        await _store.syncNow();
+      }
+      final remote = await SupabaseService.fetchAllDriverRecords();
+      if (remote.isNotEmpty && _store.pendingSyncCount == 0) {
+        _hydrating = true;
+        try {
+          _store.hydrateFromRemote(remote);
+        } finally {
+          _hydrating = false;
+        }
+        _persistActiveStore();
+      }
+    } catch (e) {
+      SupabaseService.logDebug('Cloud sync/pull failed (keeping local data safe): $e');
+    }
+  }
+
+  void _hydrateStoreFor(String account) {
+    final raw = _prefs?.getString(_storeKeyFor(account));
+    _hydrating = true;
+    try {
+      if (raw != null && raw.isNotEmpty) {
+        _store.importSnapshotJson(raw);
+      } else {
+        _store.resetForAccount();
+      }
+    } catch (_) {
+      _store.resetForAccount();
+    } finally {
+      _hydrating = false;
+    }
+  }
+
+  void _persistActiveStore() {
+    final account = _activeAccount;
+    final prefs = _prefs;
+    if (account == null || prefs == null) return;
+    prefs.setString(_storeKeyFor(account), _store.exportSnapshotJson());
+  }
+
+  void _onStoreChanged() {
+    if (_hydrating) return;
+    _persistActiveStore();
+
+    // Auto-upload queued records to Supabase PostgreSQL in the background.
+    if (SupabaseService.isReady &&
+        SupabaseService.currentUser != null &&
+        _store.isOnline &&
+        !_store.isSyncing &&
+        _store.pendingSyncCount > 0 &&
+        !_autoSyncQueued) {
+      _autoSyncQueued = true;
+      Future<void>.microtask(() async {
+        try {
+          await _store.syncNow();
+          _persistActiveStore();
+        } finally {
+          _autoSyncQueued = false;
+        }
+      });
+    }
+  }
+
+  Future<void> _handleLogin(String account) async {
+    final normalized = account.trim().toLowerCase();
+    _prefs ??= await SharedPreferences.getInstance();
+    _activeAccount = normalized;
+    _hydrateStoreFor(normalized);
+    await _prefs?.setString(_kActiveAccountKey, normalized);
+    await _syncAndPullFromPostgres();
+    if (mounted) {
+      setState(() {
+        _showWelcome = false;
+        _isLoggedIn = true;
+      });
+    }
+  }
+
+  Future<void> _handleLogout() async {
+    if (SupabaseService.isReady && _store.pendingSyncCount > 0 && _store.isOnline) {
+      await _store.syncNow();
+    }
+    _persistActiveStore();
+    await _prefs?.remove(_kActiveAccountKey);
+    await SupabaseService.signOut();
+    _hydrating = true;
+    _store.resetForAccount();
+    _hydrating = false;
+    _activeAccount = null;
+    if (mounted) {
+      setState(() => _isLoggedIn = false);
+    }
+  }
+
+  Future<void> _toggleLanguage() async {
+    final nextCode = _locale.languageCode == 'en' ? 'ta' : 'en';
     setState(() {
-      _isDark = !_isDark;
+      _locale = Locale(nextCode);
     });
+    _prefs ??= await SharedPreferences.getInstance();
+    await _prefs?.setString(_kLocaleKey, nextCode);
+  }
+
+  Future<void> _toggleTheme() async {
+    final nextDark = !_isDark;
+    setState(() {
+      _isDark = nextDark;
+    });
+    _prefs ??= await SharedPreferences.getInstance();
+    await _prefs?.setBool(_kDarkModeKey, nextDark);
   }
 
   @override
   void dispose() {
+    _store.removeListener(_onStoreChanged);
     _store.dispose();
     super.dispose();
   }
@@ -49,17 +236,21 @@ class _TempoTrackAppState extends State<TempoTrackApp> {
     final strings = AppStrings(_locale);
 
     Widget home;
-    if (_showWelcome) {
+    if (!_initialized) {
+      home = const Scaffold(
+        body: Center(child: CircularProgressIndicator()),
+      );
+    } else if (_showWelcome) {
       home = WelcomeScreen(
         onContinue: () => setState(() => _showWelcome = false),
       );
     } else if (!_isLoggedIn) {
       home = LoginScreen(
-        onLoginSuccess: () => setState(() => _isLoggedIn = true),
+        onLoginSuccess: _handleLogin,
       );
     } else {
       home = MainShell(
-        onLogout: () => setState(() => _isLoggedIn = false),
+        onLogout: _handleLogout,
       );
     }
 

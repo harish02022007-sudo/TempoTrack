@@ -13,11 +13,12 @@ dependencies:
     sdk: flutter
   intl: ^0.20.3
   cupertino_icons: ^1.0.8
+  shared_preferences: ^2.3.5
+  supabase_flutter: ^2.8.0
 
-  # Phase 2 & 3 dependencies (uncomment when setting up backend & offline DB):
+  # Optional future native SQLite adapter:
   # drift: ^2.20.0
   # sqlite3_flutter_libs: ^0.5.24
-  # supabase_flutter: ^2.8.0
   # connectivity_plus: ^6.1.0
   # uuid: ^4.5.1
 

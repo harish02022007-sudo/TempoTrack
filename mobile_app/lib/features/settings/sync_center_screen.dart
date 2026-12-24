@@ -79,7 +79,21 @@ class SyncCenterScreen extends StatelessWidget {
                   child: ListTile(
                     leading: const Icon(Icons.schedule_send_rounded, color: AppColors.warning),
                     title: Text(item.summary, style: const TextStyle(fontWeight: FontWeight.w600)),
-                    subtitle: Text('${item.entityType} • ${item.operation} • retry ${item.retryCount}'),
+                    subtitle: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('${item.entityType} • ${item.operation} • retry ${item.retryCount}'),
+                        if (item.lastError != null && item.lastError!.isNotEmpty) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            item.lastError!,
+                            style: const TextStyle(fontSize: 11.5, color: AppColors.danger),
+                            maxLines: 3,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ],
+                    ),
                   ),
                 ),
               ),

@@ -31,6 +31,7 @@ class AppStrings {
   String get payments => isTamil ? 'கட்டணங்கள்' : 'Payments';
   String get fuel => isTamil ? 'டீசல் கொள்முதல்' : 'Diesel Purchases';
   String get reports => isTamil ? 'நிதி அறிக்கை' : 'Financial Reports';
+  String get analytics => isTamil ? 'பகுப்பாய்வு' : 'Analytics';
   String get syncCenter => isTamil ? 'ஒத்திசைவு மையம்' : 'Sync Center';
   String get language => isTamil ? 'மொழி' : 'Language';
   String get darkMode => isTamil ? 'இருண்ட நிலை' : 'Dark Mode';

@@ -77,4 +77,71 @@ void main() {
     expect(stored.pickupCompanyName, 'Rajesh Kumar');
     expect(stored.pickupAddress, 'Gandhipuram, Coimbatore');
   });
+
+  test('Snapshot persistence restores customers, trips, payments, fuel & expenses', () {
+    final store = AppStore();
+    final cust = store.addCustomer(
+      customerType: CustomerType.individual,
+      customerName: 'Karthik',
+      phone: '9876543210',
+      address: 'RS Puram',
+    );
+    final trip = store.addFlexibleTrip(
+      tripDate: DateTime(2026, 12, 24),
+      tripCategory: TripCategory.furnitureDelivery,
+      pickupLocationType: LocationType.house,
+      pickupCustomerId: cust.id,
+      pickupLocationName: 'Karthik House',
+      pickupAddress: 'RS Puram',
+      pickupContactName: 'Karthik',
+      pickupPhone: '9876543210',
+      destinationLocationType: LocationType.shop,
+      destinationLocationName: 'Sri Lakshmi Furniture',
+      destinationAddress: 'Avinashi Road',
+      items: const [TripItem(id: 'i1', itemName: 'Wardrobe', quantity: 1, unit: 'pieces')],
+      distanceKm: 12,
+      baseCharge: 2500,
+      additionalCharge: 300,
+    );
+    store.addPayment(
+      tripId: trip.id,
+      paymentDate: DateTime(2026, 12, 24),
+      amount: 1500,
+      method: PaymentMethod.upi,
+      referenceNo: 'UPI123',
+    );
+    store.addFuelRecord(
+      purchaseDate: DateTime(2026, 12, 24),
+      fuelStation: 'IndianOil',
+      litres: 5,
+      pricePerLitre: 92.4,
+    );
+    store.addExpense(
+      expenseDate: DateTime(2026, 12, 24),
+      category: 'Permits & Tolls',
+      description: 'Highway Toll',
+      vendor: 'NHAI',
+      amount: 120,
+    );
+
+    final json = store.exportSnapshotJson();
+
+    final restored = AppStore.empty();
+    restored.importSnapshotJson(json);
+
+    expect(restored.customers.length, 1);
+    expect(restored.customers.first.customerName, 'Karthik');
+    expect(restored.trips.length, 1);
+    expect(restored.trips.first.tripCategory, TripCategory.furnitureDelivery);
+    expect(restored.trips.first.pickupLocationType, LocationType.house);
+    expect(restored.trips.first.destinationLocationType, LocationType.shop);
+    expect(restored.trips.first.pickupAddress, 'RS Puram');
+    expect(restored.trips.first.totalRevenue, 2800);
+    expect(restored.payments.length, 1);
+    expect(restored.paidForTrip(trip.id), 1500);
+    expect(restored.balanceForTrip(restored.trips.first), 1300);
+    expect(restored.fuelRecords.length, 1);
+    expect(restored.expenses.length, 1);
+    expect(restored.pendingSyncCount, 5);
+  });
 }

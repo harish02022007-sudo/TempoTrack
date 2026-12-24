@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../core/localization/app_strings.dart';
 import '../../core/theme/app_theme.dart';
+import '../analytics/analytics_screen.dart';
 import '../companies/companies_screen.dart';
 import '../payments/payments_screen.dart';
 import '../reports/reports_screen.dart';
@@ -45,6 +46,18 @@ class MoreScreen extends StatelessWidget {
             Card(
               child: Column(
                 children: [
+                  ListTile(
+                    leading: const Icon(Icons.insights_rounded, color: Color(0xFF7C3AED)),
+                    title: Text(s.analytics, style: const TextStyle(fontWeight: FontWeight.w700)),
+                    subtitle: Text(
+                      s.isTamil ? 'மாத ஒப்பீடு, நிறுவனம் & லாபப் பகுப்பாய்வு' : 'Advanced Analytics & comparisons',
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(builder: (_) => const AnalyticsScreen()),
+                    ),
+                  ),
+                  const Divider(height: 1),
                   ListTile(
                     leading: const Icon(Icons.business_rounded, color: AppColors.cyanAccent),
                     title: Text(s.companies, style: const TextStyle(fontWeight: FontWeight.w600)),
