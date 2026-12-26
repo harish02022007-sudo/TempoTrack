@@ -46,3 +46,10 @@ Desktop.ini
 # Backups / sensitive exports
 backups/
 *.sql.bak
+
+# Python / FastAPI backend
+backend/.venv/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/

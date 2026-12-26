@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_localizations/flutter_localizations.dart'
+    hide GlobalMaterialLocalizations;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'core/database/app_store.dart';
 import 'core/localization/app_strings.dart';
@@ -267,6 +269,15 @@ class _TempoTrackAppState extends State<TempoTrackApp> {
         darkTheme: AppTheme.dark(),
         themeMode: _isDark ? ThemeMode.dark : ThemeMode.light,
         locale: _locale,
+        localizationsDelegates: const [
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        supportedLocales: const [
+          Locale('en'),
+          Locale('ta'),
+        ],
         builder: (context, child) {
           final width = MediaQuery.sizeOf(context).width;
           if (width <= 520 || child == null) {

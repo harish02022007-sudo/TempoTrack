@@ -15,7 +15,7 @@ AS $$
 BEGIN
   IF NEW.company_id IS NOT NULL AND NOT EXISTS (
     SELECT 1 FROM public.companies
-     WHERE id = NEW.company_id AND business_id = NEW.business_id
+    WHERE id = NEW.company_id AND business_id = NEW.business_id
   ) THEN
     RAISE EXCEPTION 'Payment company does not belong to the specified business.';
   END IF;

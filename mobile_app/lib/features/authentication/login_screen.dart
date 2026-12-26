@@ -1,7 +1,9 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../core/localization/app_strings.dart';
+import '../../core/services/api_client.dart';
 import '../../core/services/supabase_service.dart';
 import '../../core/theme/app_theme.dart';
+import 'otp_verification_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   final ValueChanged<String> onLoginSuccess;
@@ -28,10 +30,60 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
+  void _openOtpScreen(String email, String purpose, {String? successMsg}) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => OtpVerificationScreen(
+          email: email,
+          purpose: purpose,
+          onVerified: () {
+            Navigator.of(context).pop();
+            if (!mounted) return;
+            setState(() {
+              _isSignUp = false;
+              _isLoading = false;
+              _errorText = null;
+              _infoText = successMsg ??
+                  (purpose == 'reset_password'
+                      ? 'Password updated! Sign in with your new password.'
+                      : 'Email verified! You can now sign in.');
+            });
+          },
+        ),
+      ),
+    );
+  }
+
+  Future<void> _forgotPassword() async {
+    final email = _emailCtrl.text.trim().toLowerCase();
+    if (!email.contains('@')) {
+      setState(() => _errorText = 'Enter your email address first, then tap Forgot Password.');
+      return;
+    }
+    setState(() {
+      _isLoading = true;
+      _errorText = null;
+      _infoText = null;
+    });
+    try {
+      await ApiClient.forgotPassword(email);
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+      _openOtpScreen(email, 'reset_password');
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _errorText = ApiClient.extractError(e);
+      });
+    }
+  }
+
   Future<void> _submit(bool isTamil) async {
     final name = _nameCtrl.text.trim();
     final email = _emailCtrl.text.trim().toLowerCase();
     final password = _passwordCtrl.text;
+    final useFastApi = ApiClient.isConfigured;
 
     if (_isSignUp && name.length < 2) {
       setState(() {
@@ -40,7 +92,7 @@ class _LoginScreenState extends State<LoginScreen> {
       });
       return;
     }
-    if (email.isEmpty || (SupabaseService.isReady && !email.contains('@'))) {
+    if (email.isEmpty || ((useFastApi || SupabaseService.isReady) && !email.contains('@'))) {
       setState(() {
         _errorText = isTamil
             ? 'சரியான மின்னஞ்சல் முகவரியை உள்ளிடவும்.'
@@ -49,17 +101,68 @@ class _LoginScreenState extends State<LoginScreen> {
       });
       return;
     }
-    if (SupabaseService.isReady && password.length < 6) {
+    final minLen = useFastApi ? 8 : 6;
+    if ((useFastApi || SupabaseService.isReady) && password.length < minLen) {
       setState(() {
         _errorText = isTamil
-            ? 'கடவுச்சொல் குறைந்தது 6 எழுத்துகள் இருக்க வேண்டும்.'
-            : 'Password must be at least 6 characters.';
+            ? 'கடவுச்சொல் குறைந்தது $minLen எழுத்துகள் இருக்க வேண்டும்.'
+            : 'Password must be at least $minLen characters.';
         _infoText = null;
       });
       return;
     }
 
-    // Offline local fallback when launched without --dart-define Supabase config.
+    // 1. Custom FastAPI JWT + 6-digit Email OTP flow
+    if (useFastApi) {
+      setState(() {
+        _isLoading = true;
+        _errorText = null;
+        _infoText = null;
+      });
+      try {
+        if (_isSignUp) {
+          await ApiClient.register(
+            fullName: name,
+            email: email,
+            password: password,
+            preferredLanguage: isTamil ? 'ta' : 'en',
+          );
+          if (!mounted) return;
+          setState(() => _isLoading = false);
+          _openOtpScreen(email, 'verify_email');
+        } else {
+          await ApiClient.login(identifier: email, password: password);
+          if (!mounted) return;
+          widget.onLoginSuccess(email);
+        }
+      } catch (e) {
+        if (!mounted) return;
+        final msg = ApiClient.extractError(e);
+        if (msg.contains('password_setup_required')) {
+          setState(() => _isLoading = false);
+          await _forgotPassword();
+          return;
+        }
+        if (msg.toLowerCase().contains('email verification required')) {
+          setState(() => _isLoading = false);
+          try {
+            await ApiClient.resendOtp(email: email, purpose: 'verify_email');
+          } catch (_) {
+            // Even if cooldown is active, let the user enter their existing OTP.
+          }
+          if (!mounted) return;
+          _openOtpScreen(email, 'verify_email');
+          return;
+        }
+        setState(() {
+          _isLoading = false;
+          _errorText = msg;
+        });
+      }
+      return;
+    }
+
+    // 2. Staged fallback: local-only mode if neither backend is configured
     if (!SupabaseService.isReady) {
       setState(() {
         _errorText = null;
@@ -69,6 +172,7 @@ class _LoginScreenState extends State<LoginScreen> {
       return;
     }
 
+    // 3. Staged fallback: existing Supabase Auth
     setState(() {
       _isLoading = true;
       _errorText = null;
@@ -114,7 +218,8 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget build(BuildContext context) {
     final scope = AppStringsScope.of(context);
     final s = scope.strings;
-    final cloudConnected = SupabaseService.isReady;
+    final useFastApi = ApiClient.isConfigured;
+    final cloudConnected = useFastApi || SupabaseService.isReady;
 
     return Scaffold(
       appBar: AppBar(
@@ -141,9 +246,11 @@ class _LoginScreenState extends State<LoginScreen> {
                   color: cloudConnected ? AppColors.tealAccent : AppColors.warning,
                 ),
                 label: Text(
-                  cloudConnected
-                      ? (s.isTamil ? 'PostgreSQL இணைக்கப்பட்டுள்ளது' : 'Supabase PostgreSQL Connected')
-                      : (s.isTamil ? 'ஆஃப்லைன் உள்ளூர் சேமிப்பு' : 'Local-only mode (no SUPABASE_URL)'),
+                  useFastApi
+                      ? (s.isTamil ? 'JWT Auth இணைப்பு தயார்' : 'FastAPI JWT Connected')
+                      : (cloudConnected
+                          ? (s.isTamil ? 'PostgreSQL இணைக்கப்பட்டுள்ளது' : 'Supabase PostgreSQL Connected')
+                          : (s.isTamil ? 'ஆஃப்லைன் உள்ளூர் சேமிப்பு' : 'Local-only mode')),
                   style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
                 ),
                 visualDensity: VisualDensity.compact,
@@ -167,14 +274,8 @@ class _LoginScreenState extends State<LoginScreen> {
                 padding: const EdgeInsets.only(bottom: 16),
                 child: SegmentedButton<bool>(
                   segments: [
-                    ButtonSegment(
-                      value: false,
-                      label: Text(s.isTamil ? 'உள்நுழை' : 'Sign In'),
-                    ),
-                    ButtonSegment(
-                      value: true,
-                      label: Text(s.isTamil ? 'பதிவு செய்' : 'Sign Up'),
-                    ),
+                    ButtonSegment(value: false, label: Text(s.isTamil ? 'உள்நுழை' : 'Sign In')),
+                    ButtonSegment(value: true, label: Text(s.isTamil ? 'பதிவு செய்' : 'Sign Up')),
                   ],
                   selected: {_isSignUp},
                   onSelectionChanged: _isLoading
@@ -237,7 +338,15 @@ class _LoginScreenState extends State<LoginScreen> {
                 prefixIcon: const Icon(Icons.lock_outline_rounded),
               ),
             ),
-            const SizedBox(height: 22),
+            if (useFastApi && !_isSignUp)
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: _isLoading ? null : _forgotPassword,
+                  child: Text(s.isTamil ? 'கடவுச்சொல் மறந்ததா? (OTP)' : 'Forgot Password / First-Time OTP Setup'),
+                ),
+              ),
+            const SizedBox(height: 14),
             ElevatedButton(
               onPressed: _isLoading ? null : () => _submit(s.isTamil),
               child: _isLoading
@@ -246,7 +355,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       width: 20,
                       child: CircularProgressIndicator(strokeWidth: 2.2),
                     )
-                  : Text(_isSignUp ? (s.isTamil ? 'கணக்கு உருவாக்கு' : 'Create Driver Account') : s.signIn),
+                  : Text(_isSignUp ? (s.isTamil ? 'கணக்கு உருவாக்கு (OTP)' : 'Create Account & Send OTP') : s.signIn),
             ),
           ],
         ),

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../core/services/driver_analytics_engine.dart';
 import 'widgets/analytics_charts.dart';
 
