@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
 import '../models/business_models.dart';
+import '../services/api_client.dart';
 import '../services/supabase_service.dart';
 
 /// Generates RFC 4122 v4 UUIDs offline with zero external package overhead.
@@ -1276,9 +1277,12 @@ class AppStore extends ChangeNotifier {
       return 0;
     }
 
-    // Real Supabase PostgreSQL sync when configured & signed in.
-    final useCloud = SupabaseService.isReady && SupabaseService.currentUser != null;
-    if (useCloud) {
+    // 1. FastAPI JWT sync (preferred Option B backend)
+    final useFastApi = ApiClient.isConfigured && ApiClient.isAuthenticated;
+    // 2. Fallback: direct Supabase PostgreSQL sync during staged transition
+    final useSupabase = !useFastApi && SupabaseService.isReady && SupabaseService.currentUser != null;
+
+    if (useFastApi || useSupabase) {
       const order = {
         'company': 0,
         'customer': 1,
@@ -1293,27 +1297,134 @@ class AppStore extends ChangeNotifier {
       final succeededIds = <String>{};
       final failed = <SyncOutboxItem>[];
 
+      String isoDate(DateTime d) =>
+          '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
       for (final item in pending) {
         try {
-          switch (item.entityType) {
-            case 'company':
-              final rec = _companies.where((c) => c.id == item.entityId).firstOrNull;
-              if (rec != null) await SupabaseService.upsertCompany(rec);
-            case 'customer':
-              final rec = _customers.where((c) => c.id == item.entityId).firstOrNull;
-              if (rec != null) await SupabaseService.upsertCustomer(rec);
-            case 'trip':
-              final rec = _trips.where((t) => t.id == item.entityId).firstOrNull;
-              if (rec != null) await SupabaseService.upsertTripWithItems(rec);
-            case 'payment':
-              final rec = _payments.where((p) => p.id == item.entityId).firstOrNull;
-              if (rec != null) await SupabaseService.upsertPayment(rec);
-            case 'fuel_record':
-              final rec = _fuelRecords.where((f) => f.id == item.entityId).firstOrNull;
-              if (rec != null) await SupabaseService.upsertFuelRecord(rec);
-            case 'expense':
-              final rec = _expenses.where((e) => e.id == item.entityId).firstOrNull;
-              if (rec != null) await SupabaseService.upsertExpense(rec);
+          if (useFastApi) {
+            Map<String, dynamic>? payload;
+            switch (item.entityType) {
+              case 'company':
+                final rec = _companies.where((c) => c.id == item.entityId).firstOrNull;
+                if (rec != null) {
+                  payload = {
+                    'id': rec.id,
+                    'name': rec.name,
+                    'contact_person': rec.contactPerson.isEmpty ? null : rec.contactPerson,
+                    'phone': rec.phone.isEmpty ? null : rec.phone,
+                    'location': rec.location.isEmpty ? null : rec.location,
+                  };
+                }
+              case 'customer':
+                final rec = _customers.where((c) => c.id == item.entityId).firstOrNull;
+                if (rec != null) {
+                  payload = {
+                    'id': rec.id,
+                    'customer_type': rec.customerType.name,
+                    'customer_name': rec.customerName,
+                    'phone': rec.phone.isEmpty ? null : rec.phone,
+                    'address': rec.address.isEmpty ? null : rec.address,
+                    'notes': rec.notes.isEmpty ? null : rec.notes,
+                    'deleted_at': rec.deletedAt?.toIso8601String(),
+                  };
+                }
+              case 'trip':
+                final rec = _trips.where((t) => t.id == item.entityId).firstOrNull;
+                if (rec != null) {
+                  payload = {
+                    'id': rec.id,
+                    'trip_code': rec.tripCode,
+                    'trip_date': isoDate(rec.tripDate),
+                    'trip_category': rec.tripCategory.label,
+                    'pickup_location_type': rec.pickupLocationType.name,
+                    'pickup_customer_id': rec.pickupCustomerId,
+                    'pickup_location_name': rec.pickupCompanyName,
+                    'pickup_location': rec.pickupAddress,
+                    'pickup_address': rec.pickupAddress,
+                    'pickup_contact_name': rec.pickupContactName.isEmpty ? null : rec.pickupContactName,
+                    'pickup_phone': rec.pickupPhone.isEmpty ? null : rec.pickupPhone,
+                    'destination_location_type': rec.destinationLocationType.name,
+                    'destination_customer_id': rec.destinationCustomerId,
+                    'destination_location_name': rec.destinationCompanyName,
+                    'destination_location': rec.destinationAddress,
+                    'destination_address': rec.destinationAddress,
+                    'destination_contact_name': rec.destinationContactName.isEmpty ? null : rec.destinationContactName,
+                    'destination_phone': rec.destinationPhone.isEmpty ? null : rec.destinationPhone,
+                    'distance_km': rec.distanceKm,
+                    'base_charge': rec.baseCharge,
+                    'additional_charge': rec.additionalCharge,
+                    'total_revenue': rec.totalRevenue,
+                    'status': rec.status.label,
+                    'notes': rec.notes.isEmpty ? null : rec.notes,
+                    'deleted_at': rec.deletedAt?.toIso8601String(),
+                    'items': rec.items.map((i) => i.toJson()).toList(),
+                  };
+                }
+              case 'payment':
+                final rec = _payments.where((p) => p.id == item.entityId).firstOrNull;
+                if (rec != null) {
+                  payload = {
+                    'id': rec.id,
+                    'trip_id': rec.tripId,
+                    'payment_date': isoDate(rec.paymentDate),
+                    'amount': rec.amount,
+                    'payment_method': rec.method.label,
+                    'reference_no': rec.referenceNo.isEmpty ? null : rec.referenceNo,
+                  };
+                }
+              case 'fuel_record':
+                final rec = _fuelRecords.where((f) => f.id == item.entityId).firstOrNull;
+                if (rec != null) {
+                  payload = {
+                    'id': rec.id,
+                    'purchase_date': isoDate(rec.purchaseDate),
+                    'fuel_station': rec.fuelStation,
+                    'litres': rec.litres,
+                    'price_per_litre': rec.pricePerLitre,
+                    'total_amount': rec.totalAmount,
+                    'odometer_reading': rec.odometerReading,
+                    'payment_method': rec.method.label,
+                  };
+                }
+              case 'expense':
+                final rec = _expenses.where((e) => e.id == item.entityId).firstOrNull;
+                if (rec != null) {
+                  payload = {
+                    'id': rec.id,
+                    'expense_date': isoDate(rec.expenseDate),
+                    'category': rec.category,
+                    'description': rec.description,
+                    'vendor': rec.vendor.isEmpty ? null : rec.vendor,
+                    'amount': rec.amount,
+                    'payment_method': rec.method.label,
+                  };
+                }
+            }
+            if (payload != null) {
+              await ApiClient.upsertEntity(item.entityType, payload);
+            }
+          } else {
+            switch (item.entityType) {
+              case 'company':
+                final rec = _companies.where((c) => c.id == item.entityId).firstOrNull;
+                if (rec != null) await SupabaseService.upsertCompany(rec);
+              case 'customer':
+                final rec = _customers.where((c) => c.id == item.entityId).firstOrNull;
+                if (rec != null) await SupabaseService.upsertCustomer(rec);
+              case 'trip':
+                final rec = _trips.where((t) => t.id == item.entityId).firstOrNull;
+                if (rec != null) await SupabaseService.upsertTripWithItems(rec);
+              case 'payment':
+                final rec = _payments.where((p) => p.id == item.entityId).firstOrNull;
+                if (rec != null) await SupabaseService.upsertPayment(rec);
+              case 'fuel_record':
+                final rec = _fuelRecords.where((f) => f.id == item.entityId).firstOrNull;
+                if (rec != null) await SupabaseService.upsertFuelRecord(rec);
+              case 'expense':
+                final rec = _expenses.where((e) => e.id == item.entityId).firstOrNull;
+                if (rec != null) await SupabaseService.upsertExpense(rec);
+            }
           }
           succeededIds.add(item.entityId);
         } catch (err) {
@@ -1335,7 +1446,7 @@ class AppStore extends ChangeNotifier {
         SyncLogEntry(
           timestamp: _lastSyncedAt!,
           message: failed.isEmpty
-              ? 'Synced ${succeededIds.length} record(s) to Supabase PostgreSQL.'
+              ? 'Synced ${succeededIds.length} record(s) to ${useFastApi ? 'FastAPI PostgreSQL' : 'Supabase PostgreSQL'}.'
               : 'Synced ${succeededIds.length} record(s); ${failed.length} failed and retained for retry.',
           isError: failed.isNotEmpty,
         ),

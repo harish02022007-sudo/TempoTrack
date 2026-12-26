@@ -4,6 +4,7 @@ import 'package:flutter_localizations/flutter_localizations.dart'
 import 'package:shared_preferences/shared_preferences.dart';
 import 'core/database/app_store.dart';
 import 'core/localization/app_strings.dart';
+import 'core/services/api_client.dart';
 import 'core/services/supabase_service.dart';
 import 'core/theme/app_theme.dart';
 import 'features/authentication/welcome_screen.dart';
@@ -69,7 +70,30 @@ class _TempoTrackAppState extends State<TempoTrackApp> {
         _isDark = savedDark;
       }
 
-      // 1. Prefer live Supabase Auth session when configured.
+      // 1. Prefer live FastAPI JWT session when API_BASE_URL is configured.
+      if (ApiClient.isConfigured) {
+        final restored = await ApiClient.restoreSession();
+        if (restored && ApiClient.currentUser != null) {
+          final email = ((ApiClient.currentUser!['email'] as String?) ?? 'driver').toLowerCase();
+          _activeAccount = email;
+          _hydrateStoreFor(email);
+          await _syncAndPullFromPostgres();
+          if (mounted) {
+            setState(() {
+              _showWelcome = false;
+              _isLoggedIn = true;
+              _initialized = true;
+            });
+          }
+          return;
+        }
+        if (mounted) {
+          setState(() => _initialized = true);
+        }
+        return;
+      }
+
+      // 2. Staged fallback: Supabase Auth session when API_BASE_URL is not set.
       if (SupabaseService.isReady && SupabaseService.currentUser != null) {
         final email = (SupabaseService.currentUser!.email ?? 'driver').toLowerCase();
         _activeAccount = email;
@@ -110,13 +134,20 @@ class _TempoTrackAppState extends State<TempoTrackApp> {
   }
 
   Future<void> _syncAndPullFromPostgres() async {
-    if (!SupabaseService.isReady || SupabaseService.currentUser == null) return;
+    final useFastApi = ApiClient.isConfigured && ApiClient.isAuthenticated;
+    final useSupabase = !useFastApi && SupabaseService.isReady && SupabaseService.currentUser != null;
+    if (!useFastApi && !useSupabase) return;
+
     try {
-      await SupabaseService.ensureDriverWorkspace();
+      if (useSupabase) {
+        await SupabaseService.ensureDriverWorkspace();
+      }
       if (_store.pendingSyncCount > 0 && _store.isOnline) {
         await _store.syncNow();
       }
-      final remote = await SupabaseService.fetchAllDriverRecords();
+      final remote = useFastApi
+          ? await ApiClient.fetchAllDriverRecords()
+          : await SupabaseService.fetchAllDriverRecords();
       if (remote.isNotEmpty && _store.pendingSyncCount == 0) {
         _hydrating = true;
         try {
@@ -158,9 +189,10 @@ class _TempoTrackAppState extends State<TempoTrackApp> {
     if (_hydrating) return;
     _persistActiveStore();
 
-    // Auto-upload queued records to Supabase PostgreSQL in the background.
-    if (SupabaseService.isReady &&
-        SupabaseService.currentUser != null &&
+    // Auto-upload queued records to FastAPI JWT / Supabase PostgreSQL in the background.
+    final canSync = (ApiClient.isConfigured && ApiClient.isAuthenticated) ||
+        (SupabaseService.isReady && SupabaseService.currentUser != null);
+    if (canSync &&
         _store.isOnline &&
         !_store.isSyncing &&
         _store.pendingSyncCount > 0 &&
@@ -193,12 +225,18 @@ class _TempoTrackAppState extends State<TempoTrackApp> {
   }
 
   Future<void> _handleLogout() async {
-    if (SupabaseService.isReady && _store.pendingSyncCount > 0 && _store.isOnline) {
+    final canSync = (ApiClient.isConfigured && ApiClient.isAuthenticated) ||
+        (SupabaseService.isReady && SupabaseService.currentUser != null);
+    if (canSync && _store.pendingSyncCount > 0 && _store.isOnline) {
       await _store.syncNow();
     }
     _persistActiveStore();
     await _prefs?.remove(_kActiveAccountKey);
-    await SupabaseService.signOut();
+    if (ApiClient.isConfigured) {
+      await ApiClient.logout();
+    } else {
+      await SupabaseService.signOut();
+    }
     _hydrating = true;
     _store.resetForAccount();
     _hydrating = false;
