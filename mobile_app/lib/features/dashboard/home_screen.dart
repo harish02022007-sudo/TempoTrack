@@ -1,11 +1,91 @@
+import 'dart:async';
+import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
+import '../../core/database/app_store.dart';
 import '../../core/localization/app_strings.dart';
 import '../../core/models/business_models.dart';
+import '../../core/services/api_client.dart';
+import '../../core/services/supabase_service.dart';
 import '../../core/theme/app_theme.dart';
 
-class HomeScreen extends StatelessWidget {
+class HomeScreen extends StatefulWidget {
   final VoidCallback onAddTrip;
   const HomeScreen({super.key, required this.onAddTrip});
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  Timer? _reminderTimer;
+  final Set<String> _notifiedTripIds = {};
+  AppStore? _store;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _store = AppStringsScope.of(context).store;
+    _reminderTimer ??= Timer.periodic(
+      const Duration(seconds: 30),
+      (_) => _checkUpcomingReminders(),
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) => _checkUpcomingReminders());
+  }
+
+  @override
+  void dispose() {
+    _reminderTimer?.cancel();
+    super.dispose();
+  }
+
+  List<TripRecord> _duePlannedTrips(AppStore store) {
+    final now = DateTime.now();
+    return store.trips.where((t) {
+      if (t.status != TripStatus.planned || t.plannedAt == null) return false;
+      final diffMinutes = t.plannedAt!.difference(now).inMinutes;
+      // Show reminder from 60 minutes before up to 30 minutes after planned time.
+      return diffMinutes <= 60 && diffMinutes >= -30;
+    }).toList()
+      ..sort((a, b) => a.plannedAt!.compareTo(b.plannedAt!));
+  }
+
+  void _checkUpcomingReminders() {
+    if (!mounted || _store == null) return;
+    final due = _duePlannedTrips(_store!);
+    for (final trip in due) {
+      if (_notifiedTripIds.contains(trip.id)) continue;
+      _notifiedTripIds.add(trip.id);
+      final diffMin = trip.plannedAt!.difference(DateTime.now()).inMinutes;
+      final whenText = diffMin > 0
+          ? 'in $diffMin min'
+          : (diffMin == 0 ? 'now' : '${-diffMin} min ago');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 7),
+          backgroundColor: AppColors.warning,
+          content: Text(
+            'Upcoming Trip Reminder: ${trip.tripCode} (${trip.pickupCompanyName} → ${trip.destinationCompanyName}) starts $whenText!',
+            style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.w700),
+          ),
+          action: SnackBarAction(
+            label: 'Start',
+            textColor: AppColors.deepNavy,
+            onPressed: () => _store!.updateTripStatus(trip.id, TripStatus.inProgress),
+          ),
+        ),
+      );
+    }
+    if (due.isNotEmpty) {
+      setState(() {});
+    }
+  }
+
+  String _formatDateTime(DateTime d) {
+    final hour12 = d.hour % 12 == 0 ? 12 : d.hour % 12;
+    final min = d.minute.toString().padLeft(2, '0');
+    final suffix = d.hour < 12 ? 'AM' : 'PM';
+    return '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')} • $hour12:$min $suffix';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -18,6 +98,7 @@ class HomeScreen extends StatelessWidget {
       builder: (context, _) {
         final todayTrips = store.todayTrips;
         final pendingSync = store.pendingSyncCount;
+        final dueReminders = _duePlannedTrips(store);
 
         return Scaffold(
           appBar: AppBar(
@@ -46,6 +127,69 @@ class HomeScreen extends StatelessWidget {
           body: ListView(
             padding: const EdgeInsets.all(16),
             children: [
+              // Animated Personalized Greeting
+              _AnimatedDriverGreeting(isTamil: s.isTamil),
+              const SizedBox(height: 14),
+
+              // 1-Hour Planned Trip Reminder Banner(s)
+              ...dueReminders.map((trip) {
+                final diffMin = trip.plannedAt!.difference(DateTime.now()).inMinutes;
+                final timing = diffMin > 0
+                    ? (s.isTamil ? '$diffMin நிமிடங்களில்' : 'In $diffMin min')
+                    : (diffMin == 0
+                        ? (s.isTamil ? 'இப்போது' : 'Starting now')
+                        : (s.isTamil ? '${-diffMin} நிமிடம் தாமதம்' : '${-diffMin} min ago'));
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 12),
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: AppColors.warning.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: AppColors.warning.withValues(alpha: 0.6)),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(Icons.notifications_active_rounded, color: AppColors.warning, size: 24),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '${s.isTamil ? 'திட்டமிட்ட பயண நினைவூட்டல்' : 'Planned Trip Reminder'} • $timing',
+                              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '${trip.tripCode}: ${trip.pickupCompanyName} → ${trip.destinationCompanyName}',
+                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                            ),
+                            Text(
+                              _formatDateTime(trip.plannedAt!),
+                              style: const TextStyle(fontSize: 11, color: AppColors.secondaryText),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      FilledButton(
+                        onPressed: () => store.updateTripStatus(trip.id, TripStatus.inProgress),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AppColors.primaryBlue,
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        ),
+                        child: Text(
+                          s.isTamil ? 'தொடங்கு' : 'Mark Started',
+                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }),
+
               // Hero revenue card (live from AppStore)
               Container(
                 padding: const EdgeInsets.all(20),
@@ -141,7 +285,7 @@ class HomeScreen extends StatelessWidget {
                           side: BorderSide(color: AppColors.tealAccent.withValues(alpha: 0.45)),
                         ),
                         child: InkWell(
-                          onTap: onAddTrip,
+                          onTap: widget.onAddTrip,
                           borderRadius: BorderRadius.circular(18),
                           child: Padding(
                             padding: const EdgeInsets.all(16),
@@ -184,7 +328,9 @@ class HomeScreen extends StatelessWidget {
                         subtitle: Padding(
                           padding: const EdgeInsets.only(top: 4),
                           child: Text(
-                            '${trip.tripCode} • ${trip.items.map((i) => i.itemName).join(', ')}',
+                            trip.status == TripStatus.planned && trip.plannedAt != null
+                                ? '${trip.tripCode} • ⏰ ${_formatDateTime(trip.plannedAt!)}'
+                                : '${trip.tripCode} • ${trip.items.map((i) => i.itemName).join(', ')}',
                             style: const TextStyle(fontSize: 12),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -254,6 +400,173 @@ class _MiniStatCard extends StatelessWidget {
               style: const TextStyle(fontSize: 12, color: AppColors.secondaryText),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AnimatedDriverGreeting extends StatefulWidget {
+  final bool isTamil;
+  const _AnimatedDriverGreeting({required this.isTamil});
+
+  @override
+  State<_AnimatedDriverGreeting> createState() => _AnimatedDriverGreetingState();
+}
+
+class _AnimatedDriverGreetingState extends State<_AnimatedDriverGreeting>
+    with TickerProviderStateMixin {
+  late final AnimationController _entryCtrl;
+  late final AnimationController _waveCtrl;
+  late final AnimationController _shimmerCtrl;
+  late final Animation<double> _fade;
+  late final Animation<Offset> _slide;
+
+  @override
+  void initState() {
+    super.initState();
+    _entryCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 700),
+    )..forward();
+    _fade = CurvedAnimation(parent: _entryCtrl, curve: Curves.easeOut);
+    _slide = Tween<Offset>(
+      begin: const Offset(0, 0.25),
+      end: Offset.zero,
+    ).animate(CurvedAnimation(parent: _entryCtrl, curve: Curves.easeOutCubic));
+
+    _waveCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1400),
+    )..repeat();
+
+    _shimmerCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 2800),
+    )..repeat();
+  }
+
+  @override
+  void dispose() {
+    _entryCtrl.dispose();
+    _waveCtrl.dispose();
+    _shimmerCtrl.dispose();
+    super.dispose();
+  }
+
+  String _resolveFirstName() {
+    String raw = '';
+    final apiUser = ApiClient.currentUser;
+    if (apiUser != null) {
+      raw = (apiUser['full_name'] ?? apiUser['email'] ?? '').toString();
+    } else {
+      final sbUser = SupabaseService.currentUser;
+      if (sbUser != null) {
+        raw = (sbUser.userMetadata?['full_name'] ?? sbUser.email ?? '').toString();
+      }
+    }
+    raw = raw.trim();
+    if (raw.isEmpty) return widget.isTamil ? 'ஓட்டுநர்' : 'Driver';
+    if (raw.contains('@')) {
+      raw = raw.split('@').first.replaceAll(RegExp(r'[^a-zA-Z]'), ' ').trim();
+    }
+    final first = raw.split(RegExp(r'\s+')).first;
+    if (first.isEmpty) return widget.isTamil ? 'ஓட்டுநர்' : 'Driver';
+    return first[0].toUpperCase() + first.substring(1);
+  }
+
+  (String, String) _timeGreeting() {
+    final h = DateTime.now().hour;
+    if (h >= 5 && h < 12) {
+      return (widget.isTamil ? 'காலை வணக்கம்' : 'Good Morning', '☀️');
+    } else if (h >= 12 && h < 17) {
+      return (widget.isTamil ? 'மதிய வணக்கம்' : 'Good Afternoon', '🌤️');
+    } else if (h >= 17 && h < 21) {
+      return (widget.isTamil ? 'மாலை வணக்கம்' : 'Good Evening', '🌇');
+    }
+    return (widget.isTamil ? 'மீண்டும் வருக' : 'Welcome back', '🌙');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final firstName = _resolveFirstName();
+    final (timeText, timeEmoji) = _timeGreeting();
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    return FadeTransition(
+      opacity: _fade,
+      child: SlideTransition(
+        position: _slide,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Flexible(
+                  child: AnimatedBuilder(
+                    animation: _shimmerCtrl,
+                    builder: (context, child) {
+                      final shift = _shimmerCtrl.value * 2.0 - 0.5;
+                      return ShaderMask(
+                        blendMode: BlendMode.srcIn,
+                        shaderCallback: (bounds) => LinearGradient(
+                          colors: isDark
+                              ? const [
+                                  Colors.white,
+                                  AppColors.cyanAccent,
+                                  Colors.white,
+                                ]
+                              : const [
+                                  AppColors.deepNavy,
+                                  AppColors.primaryBlue,
+                                  AppColors.cyanAccent,
+                                  AppColors.deepNavy,
+                                ],
+                          stops: isDark
+                              ? const [0.0, 0.5, 1.0]
+                              : const [0.0, 0.45, 0.65, 1.0],
+                          begin: Alignment(shift - 0.6, 0),
+                          end: Alignment(shift + 0.6, 0),
+                        ).createShader(bounds),
+                        child: child,
+                      );
+                    },
+                    child: Text(
+                      widget.isTamil ? 'வணக்கம், $firstName!' : 'Hi, $firstName!',
+                      style: const TextStyle(
+                        fontSize: 25,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: -0.3,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                AnimatedBuilder(
+                  animation: _waveCtrl,
+                  builder: (context, child) {
+                    final angle = math.sin(_waveCtrl.value * math.pi * 2) * 0.28;
+                    return Transform.rotate(
+                      angle: angle,
+                      alignment: Alignment.bottomCenter,
+                      child: child,
+                    );
+                  },
+                  child: const Text('👋', style: TextStyle(fontSize: 24)),
+                ),
+              ],
+            ),
+            const SizedBox(height: 3),
+            Text(
+              '$timeText $timeEmoji  •  ${widget.isTamil ? 'பாதுகாப்பான பயணம் அமையட்டும் 🚚' : 'Have a safe drive today 🚚'}',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+                color: isDark ? Colors.white70 : AppColors.secondaryText,
+              ),
             ),
           ],
         ),

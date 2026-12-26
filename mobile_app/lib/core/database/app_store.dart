@@ -110,16 +110,86 @@ class AppStore extends ChangeNotifier {
     return remaining < 0 ? 0 : remaining;
   }
 
+  bool _tripMatchesCompany(TripRecord t, CompanyRecord c) {
+    final norm = c.name.trim().toLowerCase();
+    if (t.pickupCompanyId == c.id || t.destinationCompanyId == c.id) return true;
+    if (norm.isEmpty) return false;
+    return t.pickupCompanyName.trim().toLowerCase() == norm ||
+        t.destinationCompanyName.trim().toLowerCase() == norm;
+  }
+
+  List<TripRecord> tripsForCompany(
+    CompanyRecord company, {
+    DateTime? startDate,
+    DateTime? endDate,
+  }) {
+    final start = startDate != null
+        ? DateTime(startDate.year, startDate.month, startDate.day)
+        : null;
+    final end = endDate != null
+        ? DateTime(endDate.year, endDate.month, endDate.day, 23, 59, 59)
+        : null;
+
+    return _trips.where((t) {
+      if (t.deletedAt != null) return false;
+      if (!_tripMatchesCompany(t, company)) return false;
+      if (start != null && t.tripDate.isBefore(start)) return false;
+      if (end != null && t.tripDate.isAfter(end)) return false;
+      return true;
+    }).toList()
+      ..sort((a, b) => a.tripDate.compareTo(b.tripDate));
+  }
+
+  List<PaymentRecord> paymentsForCompany(
+    CompanyRecord company, {
+    DateTime? startDate,
+    DateTime? endDate,
+  }) {
+    final norm = company.name.trim().toLowerCase();
+    final matchedTripIds = _trips
+        .where((t) => t.deletedAt == null && _tripMatchesCompany(t, company))
+        .map((t) => t.id)
+        .toSet();
+    final start = startDate != null
+        ? DateTime(startDate.year, startDate.month, startDate.day)
+        : null;
+    final end = endDate != null
+        ? DateTime(endDate.year, endDate.month, endDate.day, 23, 59, 59)
+        : null;
+
+    return _payments.where((p) {
+      final matches = p.companyId == company.id ||
+          matchedTripIds.contains(p.tripId) ||
+          (norm.isNotEmpty && p.companyName.trim().toLowerCase() == norm);
+      if (!matches) return false;
+      if (start != null && p.paymentDate.isBefore(start)) return false;
+      if (end != null && p.paymentDate.isAfter(end)) return false;
+      return true;
+    }).toList()
+      ..sort((a, b) => a.paymentDate.compareTo(b.paymentDate));
+  }
+
   double pendingForCompany(String companyId) {
-    final billed = _trips
-        .where((t) =>
-            t.deletedAt == null &&
-            t.status == TripStatus.completed &&
-            t.pickupCompanyId == companyId)
-        .fold(0.0, (sum, t) => sum + t.totalRevenue);
-    final paid = _payments
-        .where((p) => p.companyId == companyId)
-        .fold(0.0, (sum, p) => sum + p.amount);
+    final comp = _companies.where((c) => c.id == companyId).firstOrNull;
+    if (comp == null) {
+      final billed = _trips
+          .where((t) =>
+              t.deletedAt == null &&
+              t.status != TripStatus.cancelled &&
+              t.pickupCompanyId == companyId)
+          .fold(0.0, (sum, t) => sum + t.totalRevenue);
+      final paid = _payments
+          .where((p) => p.companyId == companyId)
+          .fold(0.0, (sum, p) => sum + p.amount);
+      final bal = billed - paid;
+      return bal < 0 ? 0 : bal;
+    }
+
+    final matchedTrips = tripsForCompany(comp)
+        .where((t) => t.status != TripStatus.cancelled)
+        .toList();
+    final billed = matchedTrips.fold(0.0, (sum, t) => sum + t.totalRevenue);
+    final paid = matchedTrips.fold(0.0, (sum, t) => sum + paidForTrip(t.id));
     final bal = billed - paid;
     return bal < 0 ? 0 : bal;
   }
@@ -312,6 +382,7 @@ class AppStore extends ChangeNotifier {
 
   TripRecord addFlexibleTrip({
     required DateTime tripDate,
+    DateTime? plannedAt,
     TripCategory tripCategory = TripCategory.industrialGoods,
     required LocationType pickupLocationType,
     String? pickupCustomerId,
@@ -347,6 +418,7 @@ class AppStore extends ChangeNotifier {
       id: generateUuidV4(),
       tripCode: code,
       tripDate: tripDate,
+      plannedAt: plannedAt,
       tripCategory: tripCategory,
       pickupCompanyId: pickupCustomerId ?? '',
       pickupCompanyName: pickupLocationName.trim(),
@@ -718,6 +790,7 @@ class AppStore extends ChangeNotifier {
                 'id': t.id,
                 'tripCode': t.tripCode,
                 'tripDate': t.tripDate.toIso8601String(),
+                'plannedAt': t.plannedAt?.toIso8601String(),
                 'tripCategory': t.tripCategory.name,
                 'pickupCompanyId': t.pickupCompanyId,
                 'pickupCompanyName': t.pickupCompanyName,
@@ -855,10 +928,12 @@ class AppStore extends ChangeNotifier {
           );
         }).toList();
         final del = m['deletedAt'] as String?;
+        final planned = m['plannedAt'] as String?;
         return TripRecord(
           id: m['id'] as String,
           tripCode: m['tripCode'] as String,
           tripDate: DateTime.parse(m['tripDate'] as String),
+          plannedAt: planned != null ? DateTime.parse(planned) : null,
           tripCategory: TripCategory.values.byName(
             (m['tripCategory'] as String?) ?? TripCategory.industrialGoods.name,
           ),
@@ -1134,12 +1209,16 @@ class AppStore extends ChangeNotifier {
             'Destination';
         final del = m['deleted_at'] as String?;
         final updated = m['updated_at'] as String?;
+        final plannedRaw = (m['planned_at'] as String?) ?? (m['start_time'] as String?);
         tripCodeById[id] = code;
         tripNameById[id] = pickupName;
         return TripRecord(
           id: id,
           tripCode: code,
           tripDate: DateTime.parse(m['trip_date'] as String),
+          plannedAt: plannedRaw != null && plannedRaw.isNotEmpty
+              ? DateTime.tryParse(plannedRaw)?.toLocal()
+              : null,
           tripCategory: _parseTripCategory(m['trip_category'] as String?),
           pickupCompanyId: pickupCompId,
           pickupCompanyName: pickupName,
@@ -1336,6 +1415,8 @@ class AppStore extends ChangeNotifier {
                     'id': rec.id,
                     'trip_code': rec.tripCode,
                     'trip_date': isoDate(rec.tripDate),
+                    'start_time': rec.plannedAt?.toUtc().toIso8601String(),
+                    'planned_at': rec.plannedAt?.toUtc().toIso8601String(),
                     'trip_category': rec.tripCategory.label,
                     'pickup_location_type': rec.pickupLocationType.name,
                     'pickup_customer_id': rec.pickupCustomerId,

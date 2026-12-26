@@ -36,6 +36,7 @@ import {
 import type { UserRole } from '../types';
 import { downloadCSV } from '../utils/exports';
 import { formatINR } from '../utils/format';
+import { FastApiAdminCenter } from './FastApiAdminCenter';
 
 type AdminTab = 'overview' | 'users' | 'sessions' | 'audit';
 
@@ -45,6 +46,14 @@ const ROLE_COLORS: Record<UserRole, string> = {
 };
 
 export const MainAdminDashboard: React.FC = () => {
+  const { authMode } = useApp();
+  if (authMode === 'fastapi') {
+    return <FastApiAdminCenter />;
+  }
+  return <SupabaseMainAdminDashboard />;
+};
+
+const SupabaseMainAdminDashboard: React.FC = () => {
   const { theme, notify, searchQuery, t } = useApp();
   const isDark = theme === 'dark';
 

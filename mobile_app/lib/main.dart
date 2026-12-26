@@ -9,6 +9,7 @@ import 'core/services/supabase_service.dart';
 import 'core/theme/app_theme.dart';
 import 'features/authentication/welcome_screen.dart';
 import 'features/authentication/login_screen.dart';
+import 'features/authentication/splash_screen.dart';
 import 'features/dashboard/main_shell.dart';
 
 const String _kActiveAccountKey = 'tempotrack_active_account';
@@ -40,6 +41,7 @@ class _TempoTrackAppState extends State<TempoTrackApp> {
   bool _hydrating = false;
   bool _autoSyncQueued = false;
   bool _initialized = false;
+  bool _splashDone = false;
 
   Locale _locale = const Locale('en');
   bool _isDark = false;
@@ -51,6 +53,12 @@ class _TempoTrackAppState extends State<TempoTrackApp> {
     super.initState();
     _store.addListener(_onStoreChanged);
     _restoreSession();
+    // Keep the logo splash crisp (~2.2s) regardless of background network sync speed.
+    Future<void>.delayed(const Duration(milliseconds: 2200), () {
+      if (mounted) {
+        setState(() => _splashDone = true);
+      }
+    });
   }
 
   String _storeKeyFor(String account) => '$_kStorePrefix${account.trim().toLowerCase()}';
@@ -77,7 +85,6 @@ class _TempoTrackAppState extends State<TempoTrackApp> {
           final email = ((ApiClient.currentUser!['email'] as String?) ?? 'driver').toLowerCase();
           _activeAccount = email;
           _hydrateStoreFor(email);
-          await _syncAndPullFromPostgres();
           if (mounted) {
             setState(() {
               _showWelcome = false;
@@ -85,6 +92,8 @@ class _TempoTrackAppState extends State<TempoTrackApp> {
               _initialized = true;
             });
           }
+          // Pull latest PostgreSQL records in the background so splash never hangs.
+          _syncAndPullFromPostgres();
           return;
         }
         if (mounted) {
@@ -98,7 +107,6 @@ class _TempoTrackAppState extends State<TempoTrackApp> {
         final email = (SupabaseService.currentUser!.email ?? 'driver').toLowerCase();
         _activeAccount = email;
         _hydrateStoreFor(email);
-        await _syncAndPullFromPostgres();
         if (mounted) {
           setState(() {
             _showWelcome = false;
@@ -106,6 +114,8 @@ class _TempoTrackAppState extends State<TempoTrackApp> {
             _initialized = true;
           });
         }
+        // Pull latest PostgreSQL records in the background so splash never hangs.
+        _syncAndPullFromPostgres();
         return;
       }
 
@@ -276,20 +286,21 @@ class _TempoTrackAppState extends State<TempoTrackApp> {
     final strings = AppStrings(_locale);
 
     Widget home;
-    if (!_initialized) {
-      home = const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
-      );
+    if (!_initialized || !_splashDone) {
+      home = const AnimatedSplashScreen(key: ValueKey('splash'));
     } else if (_showWelcome) {
       home = WelcomeScreen(
+        key: const ValueKey('welcome'),
         onContinue: () => setState(() => _showWelcome = false),
       );
     } else if (!_isLoggedIn) {
       home = LoginScreen(
+        key: const ValueKey('login'),
         onLoginSuccess: _handleLogin,
       );
     } else {
       home = MainShell(
+        key: const ValueKey('main'),
         onLogout: _handleLogout,
       );
     }
@@ -345,7 +356,12 @@ class _TempoTrackAppState extends State<TempoTrackApp> {
             ),
           );
         },
-        home: home,
+        home: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 450),
+          switchInCurve: Curves.easeOut,
+          switchOutCurve: Curves.easeIn,
+          child: home,
+        ),
       ),
     );
   }

@@ -94,7 +94,7 @@ def fetch_all_driver_records(
         ),
         "trips": _rows(
             """
-            SELECT id, trip_code, trip_date, trip_category,
+            SELECT id, trip_code, trip_date, start_time, planned_at, trip_category,
                    pickup_company_id, pickup_location_type, pickup_customer_id,
                    pickup_location_name, pickup_location, pickup_address,
                    pickup_contact_name, pickup_phone,
@@ -199,7 +199,7 @@ def upsert_driver_record(
             text(
                 """
                 INSERT INTO public.trips (
-                  id, business_id, driver_id, trip_code, trip_date, trip_category,
+                  id, business_id, driver_id, trip_code, trip_date, start_time, planned_at, trip_category,
                   pickup_company_id, pickup_location_type, pickup_customer_id,
                   pickup_location_name, pickup_location, pickup_address,
                   pickup_contact_name, pickup_phone,
@@ -209,7 +209,7 @@ def upsert_driver_record(
                   distance_km, base_charge, additional_charge, total_revenue,
                   status, notes, created_by, updated_by, deleted_at
                 ) VALUES (
-                  :id, :bid, :uid, :trip_code, :trip_date, :trip_category,
+                  :id, :bid, :uid, :trip_code, :trip_date, :start_time, :planned_at, :trip_category,
                   NULL, :pickup_location_type, :pickup_customer_id,
                   :pickup_location_name, :pickup_location, :pickup_address,
                   :pickup_contact_name, :pickup_phone,
@@ -220,6 +220,9 @@ def upsert_driver_record(
                   :status, :notes, :uid, :uid, :deleted_at
                 )
                 ON CONFLICT (id) DO UPDATE SET
+                  trip_date = EXCLUDED.trip_date,
+                  start_time = EXCLUDED.start_time,
+                  planned_at = EXCLUDED.planned_at,
                   trip_category = EXCLUDED.trip_category,
                   pickup_location_type = EXCLUDED.pickup_location_type,
                   pickup_location_name = EXCLUDED.pickup_location_name,
@@ -244,6 +247,8 @@ def upsert_driver_record(
                 "uid": uid,
                 "trip_code": d.get("trip_code"),
                 "trip_date": d.get("trip_date"),
+                "start_time": d.get("start_time"),
+                "planned_at": d.get("planned_at"),
                 "trip_category": d.get("trip_category", "Industrial Goods Transport"),
                 "pickup_location_type": d.get("pickup_location_type", "company"),
                 "pickup_customer_id": d.get("pickup_customer_id"),
@@ -376,3 +381,70 @@ def upsert_driver_record(
 
     db.commit()
     return {"status": "synced", "entity_type": et, "id": rec_id, "meta": json.dumps({"biz": biz_id})}
+
+
+class FeedbackCreateRequest(BaseModel):
+    feedback_type: Literal["review", "feedback", "suggestion", "bug"] = "review"
+    rating: int | None = Field(default=None, ge=1, le=5)
+    subject: str | None = Field(default=None, max_length=120)
+    message: str = Field(min_length=3, max_length=1000)
+
+
+_DEFAULT_FEEDBACK_SUBJECTS = {
+    "review": "Driver Review",
+    "feedback": "Driver Feedback",
+    "suggestion": "Driver Suggestion",
+    "bug": "Bug Report",
+}
+
+
+@router.post("/feedback", status_code=status.HTTP_201_CREATED)
+def submit_driver_feedback(
+    payload: FeedbackCreateRequest,
+    user: AuthenticatedUser = Depends(require_role("driver")),
+    db: Session = Depends(get_db),
+):
+    if payload.feedback_type == "review" and payload.rating is None:
+        raise HTTPException(status_code=400, detail="Please select a 1 to 5 star rating for a review.")
+
+    subject = (payload.subject or "").strip()
+    if len(subject) < 2:
+        subject = _DEFAULT_FEEDBACK_SUBJECTS.get(payload.feedback_type, "Driver Feedback")
+
+    row = db.execute(
+        text(
+            """
+            INSERT INTO public.driver_feedback (driver_id, feedback_type, rating, subject, message, status)
+            VALUES (:uid, :ftype, :rating, :subject, :message, 'open')
+            RETURNING id, feedback_type, rating, subject, message, status, admin_reply, created_at
+            """
+        ),
+        {
+            "uid": str(user.id),
+            "ftype": payload.feedback_type,
+            "rating": payload.rating,
+            "subject": subject,
+            "message": payload.message.strip(),
+        },
+    ).mappings().first()
+    db.commit()
+    return dict(row)
+
+
+@router.get("/feedback")
+def list_my_feedback(
+    user: AuthenticatedUser = Depends(require_role("driver")),
+    db: Session = Depends(get_db),
+):
+    rows = db.execute(
+        text(
+            """
+            SELECT id, feedback_type, rating, subject, message, status, admin_reply, created_at, updated_at
+              FROM public.driver_feedback
+             WHERE driver_id = :uid
+             ORDER BY created_at DESC
+            """
+        ),
+        {"uid": str(user.id)},
+    ).mappings().all()
+    return [dict(r) for r in rows]

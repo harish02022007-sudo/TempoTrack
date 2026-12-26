@@ -30,21 +30,24 @@ class _AddTripScreenState extends State<AddTripScreen> {
   final _formKey = GlobalKey<FormState>();
 
   DateTime _tripDate = DateTime.now();
+  TimeOfDay _plannedTime = const TimeOfDay(hour: 9, minute: 0);
   TripCategory _category = TripCategory.industrialGoods;
   TripStatus _status = TripStatus.completed;
 
-  // Pickup (independent location type + saved/one-time customer)
+  // Pickup (independent location type + saved/one-time customer or company)
   LocationType _pickupType = LocationType.company;
   String? _pickupCustomerId;
+  String? _pickupSavedKey;
   bool _pickupSaveToDir = false;
   final _pickupNameCtrl = TextEditingController();
   final _pickupAddressCtrl = TextEditingController();
   final _pickupContactCtrl = TextEditingController();
   final _pickupPhoneCtrl = TextEditingController();
 
-  // Destination (independent location type + saved/one-time customer)
+  // Destination (independent location type + saved/one-time customer or company)
   LocationType _destType = LocationType.company;
   String? _destCustomerId;
+  String? _destSavedKey;
   bool _destSaveToDir = false;
   final _destNameCtrl = TextEditingController();
   final _destAddressCtrl = TextEditingController();
@@ -96,17 +99,60 @@ class _AddTripScreenState extends State<AddTripScreen> {
     if (picked != null) setState(() => _tripDate = picked);
   }
 
+  Future<void> _pickPlannedTime() async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: _plannedTime,
+    );
+    if (picked != null) setState(() => _plannedTime = picked);
+  }
+
+  String _formatTime(TimeOfDay t) {
+    final hour = t.hourOfPeriod == 0 ? 12 : t.hourOfPeriod;
+    final min = t.minute.toString().padLeft(2, '0');
+    final suffix = t.period == DayPeriod.am ? 'AM' : 'PM';
+    return '$hour:$min $suffix';
+  }
+
   void _applySavedCustomer({required bool isPickup, required CustomerRecord c}) {
     setState(() {
       if (isPickup) {
         _pickupCustomerId = c.id;
+        _pickupSavedKey = 'customer:${c.id}';
         _pickupNameCtrl.text = c.customerName;
         _pickupAddressCtrl.text = c.address;
+        _pickupContactCtrl.text = c.customerName;
         _pickupPhoneCtrl.text = c.phone;
       } else {
         _destCustomerId = c.id;
+        _destSavedKey = 'customer:${c.id}';
         _destNameCtrl.text = c.customerName;
         _destAddressCtrl.text = c.address;
+        _destContactCtrl.text = c.customerName;
+        _destPhoneCtrl.text = c.phone;
+      }
+    });
+  }
+
+  void _applySavedCompany({required bool isPickup, required CompanyRecord c}) {
+    setState(() {
+      if (isPickup) {
+        _pickupType = LocationType.company;
+        _pickupCustomerId = null;
+        _pickupSavedKey = 'company:${c.id}';
+        _pickupSaveToDir = false;
+        _pickupNameCtrl.text = c.name;
+        _pickupAddressCtrl.text = c.location;
+        _pickupContactCtrl.text = c.contactPerson;
+        _pickupPhoneCtrl.text = c.phone;
+      } else {
+        _destType = LocationType.company;
+        _destCustomerId = null;
+        _destSavedKey = 'company:${c.id}';
+        _destSaveToDir = false;
+        _destNameCtrl.text = c.name;
+        _destAddressCtrl.text = c.location;
+        _destContactCtrl.text = c.contactPerson;
         _destPhoneCtrl.text = c.phone;
       }
     });
@@ -159,8 +205,19 @@ class _AddTripScreenState extends State<AddTripScreen> {
             .id;
       }
 
+      final DateTime? plannedAt = _status == TripStatus.planned
+          ? DateTime(
+              _tripDate.year,
+              _tripDate.month,
+              _tripDate.day,
+              _plannedTime.hour,
+              _plannedTime.minute,
+            )
+          : null;
+
       final trip = store.addFlexibleTrip(
         tripDate: _tripDate,
+        plannedAt: plannedAt,
         tripCategory: _category,
         pickupLocationType: _pickupType,
         pickupCustomerId: pickupCustId,
@@ -188,6 +245,10 @@ class _AddTripScreenState extends State<AddTripScreen> {
       setState(() {
         _pickupCustomerId = null;
         _destCustomerId = null;
+        _pickupSavedKey = null;
+        _destSavedKey = null;
+        _pickupSaveToDir = false;
+        _destSaveToDir = false;
         _pickupNameCtrl.clear();
         _pickupAddressCtrl.clear();
         _pickupContactCtrl.clear();
@@ -209,7 +270,9 @@ class _AddTripScreenState extends State<AddTripScreen> {
         SnackBar(
           backgroundColor: AppColors.success,
           content: Text(
-            'Saved ${trip.tripCode} (${trip.pickupLocationType.shortLabel} → ${trip.destinationLocationType.shortLabel}) • ₹${trip.totalRevenue.toStringAsFixed(0)}',
+            plannedAt != null
+                ? 'Saved ${trip.tripCode} • Reminder 1 hr before ${_formatTime(_plannedTime)} on ${_formatDate(_tripDate)}'
+                : 'Saved ${trip.tripCode} (${trip.pickupLocationType.shortLabel} → ${trip.destinationLocationType.shortLabel}) • ₹${trip.totalRevenue.toStringAsFixed(0)}',
           ),
         ),
       );
@@ -225,8 +288,9 @@ class _AddTripScreenState extends State<AddTripScreen> {
     required bool isPickup,
     required LocationType selectedType,
     required ValueChanged<LocationType> onTypeChanged,
+    required List<CompanyRecord> companies,
     required List<CustomerRecord> customers,
-    required String? selectedCustomerId,
+    required String? selectedSavedKey,
     required TextEditingController nameCtrl,
     required TextEditingController addressCtrl,
     required TextEditingController contactCtrl,
@@ -235,6 +299,14 @@ class _AddTripScreenState extends State<AddTripScreen> {
     required ValueChanged<bool> onSaveToDirChanged,
     required bool isTamil,
   }) {
+    final validKey = selectedSavedKey != null &&
+            ((selectedSavedKey.startsWith('company:') &&
+                    companies.any((c) => 'company:${c.id}' == selectedSavedKey)) ||
+                (selectedSavedKey.startsWith('customer:') &&
+                    customers.any((c) => 'customer:${c.id}' == selectedSavedKey)))
+        ? selectedSavedKey
+        : null;
+
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(14),
@@ -256,37 +328,61 @@ class _AddTripScreenState extends State<AddTripScreen> {
                   )
                   .toList(),
             ),
-            if (customers.isNotEmpty) ...[
+            if (companies.isNotEmpty || customers.isNotEmpty) ...[
               const SizedBox(height: 10),
               DropdownButtonFormField<String?>(
-                initialValue: selectedCustomerId,
+                key: ValueKey('saved_${isPickup ? 'pickup' : 'dest'}_${validKey ?? 'none'}'),
+                initialValue: validKey,
+                isExpanded: true,
                 decoration: InputDecoration(
-                  labelText: isTamil ? 'சேமித்த வாடிக்கையாளர் (விருப்பம்)' : 'Saved Customer (optional)',
+                  labelText: isTamil
+                      ? 'சேமித்த நிறுவனம் / வாடிக்கையாளர்'
+                      : 'Saved Company / Customer (optional)',
+                  prefixIcon: const Icon(Icons.business_rounded, size: 18),
                   isDense: true,
                 ),
                 items: [
                   DropdownMenuItem<String?>(
                     value: null,
-                    child: Text(isTamil ? 'ஒருமுறை வாடிக்கையாளர்' : 'One-Time Customer'),
+                    child: Text(isTamil ? 'புதிய / ஒருமுறை முகவரி' : 'One-Time Location'),
+                  ),
+                  ...companies.map(
+                    (co) => DropdownMenuItem<String?>(
+                      value: 'company:${co.id}',
+                      child: Text(
+                        '${co.name}${co.location.isNotEmpty ? ' • ${co.location}' : ''}',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
                   ),
                   ...customers.map(
-                    (c) => DropdownMenuItem<String?>(
-                      value: c.id,
-                      child: Text(c.customerName, overflow: TextOverflow.ellipsis),
+                    (cu) => DropdownMenuItem<String?>(
+                      value: 'customer:${cu.id}',
+                      child: Text(
+                        '${cu.customerName} (${isTamil ? 'வாடிக்கையாளர்' : 'Customer'})',
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
                   ),
                 ],
-                onChanged: (id) {
-                  if (id == null) {
+                onChanged: (key) {
+                  if (key == null) {
                     setState(() {
                       if (isPickup) {
                         _pickupCustomerId = null;
+                        _pickupSavedKey = null;
                       } else {
                         _destCustomerId = null;
+                        _destSavedKey = null;
                       }
                     });
-                  } else {
-                    final found = customers.firstWhere((c) => c.id == id);
+                  } else if (key.startsWith('company:')) {
+                    final cid = key.substring('company:'.length);
+                    final found = companies.firstWhere((c) => c.id == cid);
+                    _applySavedCompany(isPickup: isPickup, c: found);
+                  } else if (key.startsWith('customer:')) {
+                    final cid = key.substring('customer:'.length);
+                    final found = customers.firstWhere((c) => c.id == cid);
                     _applySavedCustomer(isPickup: isPickup, c: found);
                   }
                 },
@@ -335,7 +431,7 @@ class _AddTripScreenState extends State<AddTripScreen> {
                 ),
               ],
             ),
-            if (selectedCustomerId == null) ...[
+            if (validKey == null) ...[
               const SizedBox(height: 6),
               CheckboxListTile(
                 contentPadding: EdgeInsets.zero,
@@ -421,8 +517,9 @@ class _AddTripScreenState extends State<AddTripScreen> {
                 isPickup: true,
                 selectedType: _pickupType,
                 onTypeChanged: (t) => setState(() => _pickupType = t),
+                companies: store.companies,
                 customers: store.customers,
-                selectedCustomerId: _pickupCustomerId,
+                selectedSavedKey: _pickupSavedKey,
                 nameCtrl: _pickupNameCtrl,
                 addressCtrl: _pickupAddressCtrl,
                 contactCtrl: _pickupContactCtrl,
@@ -439,8 +536,9 @@ class _AddTripScreenState extends State<AddTripScreen> {
                 isPickup: false,
                 selectedType: _destType,
                 onTypeChanged: (t) => setState(() => _destType = t),
+                companies: store.companies,
                 customers: store.customers,
-                selectedCustomerId: _destCustomerId,
+                selectedSavedKey: _destSavedKey,
                 nameCtrl: _destNameCtrl,
                 addressCtrl: _destAddressCtrl,
                 contactCtrl: _destContactCtrl,
@@ -558,6 +656,52 @@ class _AddTripScreenState extends State<AddTripScreen> {
                   ),
                 ],
               ),
+              if (_status == TripStatus.planned) ...[
+                const SizedBox(height: 12),
+                InkWell(
+                  onTap: _pickPlannedTime,
+                  borderRadius: BorderRadius.circular(14),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    decoration: BoxDecoration(
+                      color: AppColors.warning.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: AppColors.warning.withValues(alpha: 0.45)),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.notifications_active_rounded, size: 20, color: AppColors.warning),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '${s.isTamil ? 'திட்டமிட்ட நேரம்' : 'Planned Time'}: ${_formatTime(_plannedTime)}',
+                                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                              ),
+                              Text(
+                                s.isTamil
+                                    ? 'பயணத்திற்கு 1 மணி நேரத்திற்கு முன்பு நினைவூட்டப்படும்'
+                                    : 'You will be notified 1 hour before this planned trip',
+                                style: const TextStyle(fontSize: 11, color: AppColors.secondaryText),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Text(
+                          s.isTamil ? 'மாற்று' : 'Change',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.primaryBlue,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
               const SizedBox(height: 12),
               Row(
                 children: [

@@ -66,11 +66,15 @@ class ApiClient {
       if (data is Map && data['detail'] != null) {
         return data['detail'].toString();
       }
+      final status = err.response?.statusCode;
+      if (status != null) {
+        return 'Server error ($status). Please make sure the FastAPI backend is restarted and migration 00018 is applied.';
+      }
       if (err.type == DioExceptionType.connectionTimeout ||
           err.type == DioExceptionType.receiveTimeout) {
         return 'Server is waking up or network timed out. Please try again.';
       }
-      return err.message ?? 'Network error. Your offline records remain safe.';
+      return 'Cannot reach FastAPI backend at $baseUrl. Make sure it is running on port 8001.';
     }
     return err.toString().replaceFirst('Bad state: ', '');
   }
@@ -238,5 +242,32 @@ class ApiClient {
       '/api/v1/driver/sync/upsert',
       data: {'entity_type': entityType, 'data': data},
     );
+  }
+
+  static Future<Map<String, dynamic>> submitFeedback({
+    required String feedbackType,
+    int? rating,
+    String subject = '',
+    required String message,
+  }) async {
+    final res = await _dio.post<Map<String, dynamic>>(
+      '/api/v1/driver/feedback',
+      data: {
+        'feedback_type': feedbackType,
+        'rating': rating,
+        'subject': subject.trim(),
+        'message': message.trim(),
+      },
+    );
+    return res.data ?? {};
+  }
+
+  static Future<List<Map<String, dynamic>>> fetchMyFeedback() async {
+    final res = await _dio.get<dynamic>('/api/v1/driver/feedback');
+    final data = res.data;
+    final List<dynamic> items = data is List
+        ? data
+        : (data is Map && data['items'] is List ? data['items'] as List<dynamic> : const []);
+    return items.whereType<Map<String, dynamic>>().toList();
   }
 }

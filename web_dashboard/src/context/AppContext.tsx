@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useRef, useState } from 'r
 import type { Language, NavPage, ThemeMode, UserRole } from '../types';
 import { translate } from '../utils/translations';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { fastApiAuth, isFastApiEnabled } from '../lib/apiClient';
 import { fetchActiveBusiness, type ActiveBusiness } from '../services/dataService';
 import { fetchUserPlatformRole } from '../services/mainAdminService';
 
@@ -16,6 +17,7 @@ interface AppContextValue {
   roleLoading: boolean;
   userRole: UserRole;
   supabaseReady: boolean;
+  authMode: 'fastapi' | 'supabase';
   activeBusiness: ActiveBusiness | null;
   lastRefreshedAt: Date;
   loginWithSupabase: (email: string, password: string) => Promise<void>;
@@ -105,6 +107,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   useEffect(() => {
+    if (isFastApiEnabled) {
+      void (async () => {
+        const refreshed = await fastApiAuth.refreshSession();
+        if (!refreshed) return;
+        try {
+          const me = await fastApiAuth.me();
+          setUserEmail(me.email);
+          setUserRole(me.role === 'main_admin' ? 'main_admin' : 'driver');
+          setIsAuthenticated(true);
+          setLastRefreshedAt(new Date());
+          verifiedUserIdRef.current = me.id;
+        } catch {
+          setIsAuthenticated(false);
+        }
+      })();
+      return;
+    }
+
     if (!supabase) return;
 
     supabase.auth.getSession().then(({ data }) => {
@@ -138,6 +158,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const toggleTheme = () => setTheme((prev) => (prev === 'light' ? 'dark' : 'light'));
 
   const loginWithSupabase = async (email: string, password: string) => {
+    if (isFastApiEnabled) {
+      const data = await fastApiAuth.login(email, password);
+      setActivePage('overview');
+      setUserEmail(data.user.email);
+      setUserRole(data.user.role === 'main_admin' ? 'main_admin' : 'driver');
+      setIsAuthenticated(true);
+      setLastRefreshedAt(new Date());
+      verifiedUserIdRef.current = data.user.id;
+      return;
+    }
     if (!supabase) {
       throw new Error('Supabase URL / ANON key not configured in web_dashboard/.env.local');
     }
@@ -166,7 +196,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const logout = async () => {
-    if (supabase) {
+    if (isFastApiEnabled) {
+      await fastApiAuth.logout();
+    } else if (supabase) {
       await supabase.auth.signOut();
     }
     verifiedUserIdRef.current = null;
@@ -195,7 +227,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         isAuthenticated,
         roleLoading,
         userRole,
-        supabaseReady: isSupabaseConfigured,
+        supabaseReady: isFastApiEnabled || isSupabaseConfigured,
+        authMode: isFastApiEnabled ? 'fastapi' : 'supabase',
         activeBusiness,
         lastRefreshedAt,
         loginWithSupabase,

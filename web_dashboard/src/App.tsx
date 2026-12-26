@@ -18,11 +18,23 @@ import {
   SessionsPage,
   SupportPage,
   SyncStatusPage,
-  VehiclesPage,
 } from './pages/AdminSectionPages';
+import {
+  FastApiActivityPage,
+  FastApiAuditPage,
+  FastApiDriversPage,
+  FastApiExpensesPage,
+  FastApiFuelPage,
+  FastApiPaymentsPage,
+  FastApiSessionsPage,
+  FastApiSyncPage,
+  FastApiTripsPage,
+} from './pages/FastApiAdminPages';
+import { FastApiFeedbackPage } from './pages/FastApiFeedbackPage';
 
 const DashboardRouter: React.FC = () => {
-  const { isAuthenticated, roleLoading, userRole, logout, activePage } = useApp();
+  const { isAuthenticated, roleLoading, userRole, authMode, logout, activePage } = useApp();
+  const isFastApi = authMode === 'fastapi';
 
   if (!isAuthenticated) {
     return <LoginPage />;
@@ -64,32 +76,32 @@ const DashboardRouter: React.FC = () => {
       case 'overview':
         return <OverviewPage />;
       case 'drivers':
-        return <DriversPage />;
-      case 'vehicles':
-        return <VehiclesPage />;
+        return isFastApi ? <FastApiDriversPage /> : <DriversPage />;
       case 'trips':
-        return <TripsPage />;
+        return isFastApi ? <FastApiTripsPage /> : <TripsPage />;
       case 'companies':
         return <CompaniesPage />;
       case 'payments':
-        return <PaymentsPage />;
+        return isFastApi ? <FastApiPaymentsPage /> : <PaymentsPage />;
       case 'fuel':
-        return <FuelPage />;
+        return isFastApi ? <FastApiFuelPage /> : <FuelPage />;
       case 'expenses':
-        return <ExpensesPage />;
+        return isFastApi ? <FastApiExpensesPage /> : <ExpensesPage />;
       case 'reports':
         return <ReportsPage />;
       case 'activity':
-        return <ActivityPage />;
+        return isFastApi ? <FastApiActivityPage /> : <ActivityPage />;
       case 'sessions':
-        return <SessionsPage />;
+        return isFastApi ? <FastApiSessionsPage /> : <SessionsPage />;
       case 'audit':
-        return <AuditHistoryPage />;
+        return isFastApi ? <FastApiAuditPage /> : <AuditHistoryPage />;
       case 'sync':
-        return <SyncStatusPage />;
+        return isFastApi ? <FastApiSyncPage /> : <SyncStatusPage />;
       case 'support':
       case 'announcements':
-        return (
+        return isFastApi ? (
+          <FastApiFeedbackPage />
+        ) : (
           <div className="space-y-8">
             <SupportPage />
             <AnnouncementsPage />

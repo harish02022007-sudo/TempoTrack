@@ -44,7 +44,6 @@ interface NavEntry {
 const adminNavEntries: NavEntry[] = [
   { id: 'overview', page: 'overview', icon: LayoutDashboard, labelKey: 'nav_overview', fallbackLabel: 'Overview' },
   { id: 'drivers', page: 'drivers', icon: Users, labelKey: 'nav_drivers', fallbackLabel: 'Driver Management' },
-  { id: 'vehicles', page: 'vehicles', icon: Truck, labelKey: 'nav_vehicles', fallbackLabel: 'Vehicle Management' },
   { id: 'trips', page: 'trips', icon: Truck, labelKey: 'nav_trips', fallbackLabel: 'Trip Monitoring' },
   {
     id: 'financial',
@@ -71,7 +70,7 @@ const adminNavEntries: NavEntry[] = [
       { id: 'sync', icon: RefreshCw, label: 'Sync Monitoring' },
     ],
   },
-  { id: 'support', page: 'support', icon: MessageSquare, labelKey: 'nav_support_hub', fallbackLabel: 'Support & Announcements' },
+  { id: 'support', page: 'support', icon: MessageSquare, labelKey: 'nav_support_hub', fallbackLabel: 'Reviews & Feedback' },
   { id: 'settings', page: 'settings', icon: Settings, labelKey: 'nav_settings', fallbackLabel: 'Settings' },
 ];
 

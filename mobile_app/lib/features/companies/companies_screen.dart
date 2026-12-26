@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/database/app_store.dart';
 import '../../core/localization/app_strings.dart';
 import '../../core/theme/app_theme.dart';
+import 'company_bill_screen.dart';
 
 class CompaniesScreen extends StatelessWidget {
   const CompaniesScreen({super.key});
@@ -72,7 +73,18 @@ class CompaniesScreen extends StatelessWidget {
     return AnimatedBuilder(
       animation: store,
       builder: (context, _) => Scaffold(
-        appBar: AppBar(title: Text(s.companies)),
+        appBar: AppBar(
+          title: Text(s.companies),
+          actions: [
+            IconButton(
+              tooltip: s.isTamil ? 'பில் உருவாக்கு (PDF)' : 'Generate Bill (PDF)',
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const CompanyBillScreen()),
+              ),
+              icon: const Icon(Icons.picture_as_pdf_rounded),
+            ),
+          ],
+        ),
         floatingActionButton: FloatingActionButton.extended(
           onPressed: () => _openAddCompany(context, store, s.isTamil),
           icon: const Icon(Icons.add_rounded),
@@ -83,13 +95,27 @@ class CompaniesScreen extends StatelessWidget {
           itemCount: store.companies.length,
           itemBuilder: (context, index) {
             final c = store.companies[index];
+            final companyTrips = store.tripsForCompany(c);
             final pending = store.pendingForCompany(c.id);
+            final statusLabel = companyTrips.isEmpty
+                ? (s.isTamil ? 'பயணங்கள் இல்லை' : 'No Trips')
+                : (pending > 0
+                    ? (s.isTamil ? 'நிலுவை' : 'Pending')
+                    : (s.isTamil ? 'தீர்ந்தது' : 'Settled'));
             return Card(
               margin: const EdgeInsets.only(bottom: 10),
               child: ListTile(
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => CompanyBillScreen(initialCompany: c),
+                  ),
+                ),
                 leading: const Icon(Icons.business_rounded, color: AppColors.cyanAccent),
                 title: Text(c.name, style: const TextStyle(fontWeight: FontWeight.w700)),
-                subtitle: Text('${c.location}\n${c.contactPerson} • ${c.phone}'),
+                subtitle: Text(
+                  '${c.location}\n${c.contactPerson} • ${c.phone}\n'
+                  '${companyTrips.length} trip(s) • ${s.isTamil ? 'பில் எடுக்க தட்டவும்' : 'Tap to generate PDF bill'}',
+                ),
                 isThreeLine: true,
                 trailing: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -99,11 +125,13 @@ class CompaniesScreen extends StatelessWidget {
                       '₹${pending.toStringAsFixed(0)}',
                       style: TextStyle(
                         fontWeight: FontWeight.w800,
-                        color: pending > 0 ? AppColors.danger : AppColors.success,
+                        color: companyTrips.isEmpty
+                            ? AppColors.secondaryText
+                            : (pending > 0 ? AppColors.danger : AppColors.success),
                       ),
                     ),
                     Text(
-                      pending > 0 ? (s.isTamil ? 'நிலுவை' : 'Pending') : (s.isTamil ? 'தீர்ந்தது' : 'Settled'),
+                      statusLabel,
                       style: const TextStyle(fontSize: 11, color: AppColors.secondaryText),
                     ),
                   ],

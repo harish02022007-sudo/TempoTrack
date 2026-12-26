@@ -1,9 +1,64 @@
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:material_ui/material_ui.dart';
+import '../../core/database/app_store.dart';
 import '../../core/localization/app_strings.dart';
 import '../../core/theme/app_theme.dart';
 
 class SyncCenterScreen extends StatelessWidget {
   const SyncCenterScreen({super.key});
+
+  Future<void> _showBackupSheet(BuildContext context, AppStore store, bool isTamil) async {
+    final jsonBackup = store.exportSnapshotJson();
+    final sizeKb = (jsonBackup.length / 1024).toStringAsFixed(1);
+
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              isTamil ? 'தரவு காப்புப்பிரதி (JSON)' : 'Local Data Backup (JSON)',
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Trips: ${store.trips.length}  •  Payments: ${store.payments.length}  •  '
+              'Fuel: ${store.fuelRecords.length}\n'
+              'Expenses: ${store.expenses.length}  •  Companies: ${store.companies.length}  •  '
+              'Customers: ${store.customers.length}\n'
+              'Pending Outbox: ${store.pendingSyncCount}  •  Size: $sizeKb KB',
+              style: const TextStyle(fontSize: 13, height: 1.5, color: AppColors.secondaryText),
+            ),
+            const SizedBox(height: 16),
+            ElevatedButton.icon(
+              onPressed: () async {
+                await Clipboard.setData(ClipboardData(text: jsonBackup));
+                if (!ctx.mounted) return;
+                Navigator.of(ctx).pop();
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    backgroundColor: AppColors.success,
+                    content: Text(
+                      isTamil
+                          ? 'காப்புப்பிரதி JSON நகலெடுக்கப்பட்டது ($sizeKb KB). பாதுகாப்பாக சேமித்து வைக்கவும்.'
+                          : 'Backup JSON copied to clipboard ($sizeKb KB). Paste it into a safe note or file.',
+                    ),
+                  ),
+                );
+              },
+              icon: const Icon(Icons.copy_rounded),
+              label: Text(isTamil ? 'காப்புப்பிரதி JSON நகலெடு' : 'Copy Backup JSON'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -60,6 +115,16 @@ class SyncCenterScreen extends StatelessWidget {
                     )
                   : const Icon(Icons.sync_rounded),
               label: Text(store.isSyncing ? 'Syncing...' : 'Sync Now'),
+            ),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: () => _showBackupSheet(context, store, s.isTamil),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size.fromHeight(46),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              ),
+              icon: const Icon(Icons.backup_rounded),
+              label: Text(s.isTamil ? 'காப்புப்பிரதி (JSON) எடு' : 'Export Backup (JSON)'),
             ),
             const SizedBox(height: 20),
             Text('Pending Outbox Queue (${store.outbox.length})',

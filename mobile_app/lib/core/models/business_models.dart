@@ -147,6 +147,7 @@ class TripRecord {
   final String id;
   final String tripCode;
   final DateTime tripDate;
+  final DateTime? plannedAt;
   final TripCategory tripCategory;
   final String pickupCompanyId;
   final String pickupCompanyName;
@@ -177,6 +178,7 @@ class TripRecord {
     required this.id,
     required this.tripCode,
     required this.tripDate,
+    this.plannedAt,
     this.tripCategory = TripCategory.industrialGoods,
     required this.pickupCompanyId,
     required this.pickupCompanyName,
@@ -207,6 +209,7 @@ class TripRecord {
   double get totalRevenue => baseCharge + additionalCharge;
 
   TripRecord copyWith({
+    DateTime? plannedAt,
     TripStatus? status,
     double? baseCharge,
     double? additionalCharge,
@@ -222,6 +225,7 @@ class TripRecord {
         id: id,
         tripCode: tripCode,
         tripDate: tripDate,
+        plannedAt: plannedAt ?? this.plannedAt,
         tripCategory: tripCategory,
         pickupCompanyId: pickupCompanyId,
         pickupCompanyName: pickupCompanyName,
