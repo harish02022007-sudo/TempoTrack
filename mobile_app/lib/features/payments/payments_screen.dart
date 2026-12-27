@@ -14,7 +14,13 @@ class PaymentsScreen extends StatelessWidget {
 
     if (openTrips.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('All active trips are already fully paid!')),
+        SnackBar(
+          content: Text(
+            isTamil
+                ? 'அனைத்து பயணங்களுக்கும் கட்டணம் முழுமையாக பெறப்பட்டுவிட்டது!'
+                : 'All active trips are already fully paid!',
+          ),
+        ),
       );
       return;
     }
@@ -45,11 +51,15 @@ class PaymentsScreen extends StatelessWidget {
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String>(
                     initialValue: tripId,
-                    decoration: const InputDecoration(labelText: 'Select Trip'),
+                    decoration: InputDecoration(
+                      labelText: isTamil ? 'பயணத்தைத் தேர்ந்தெடு' : 'Select Trip',
+                    ),
                     items: openTrips
                         .map((t) => DropdownMenuItem(
                               value: t.id,
-                              child: Text('${t.tripCode} — Due ₹${store.balanceForTrip(t).toStringAsFixed(0)}'),
+                              child: Text(
+                                '${t.tripCode} — ${isTamil ? 'நிலுவை' : 'Due'} ₹${store.balanceForTrip(t).toStringAsFixed(0)}',
+                              ),
                             ))
                         .toList(),
                     onChanged: (v) {
@@ -58,21 +68,27 @@ class PaymentsScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'Remaining balance: ₹${remaining.toStringAsFixed(0)}',
+                    isTamil
+                        ? 'மீதி நிலுவைத் தொகை: ₹${remaining.toStringAsFixed(0)}'
+                        : 'Remaining balance: ₹${remaining.toStringAsFixed(0)}',
                     style: const TextStyle(fontSize: 12, color: AppColors.danger, fontWeight: FontWeight.w700),
                   ),
                   const SizedBox(height: 10),
                   TextField(
                     controller: amountCtrl,
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    decoration: const InputDecoration(labelText: 'Payment Amount (₹)'),
+                    decoration: InputDecoration(
+                      labelText: isTamil ? 'பெற்ற தொகை (₹)' : 'Payment Amount (₹)',
+                    ),
                   ),
                   const SizedBox(height: 10),
                   DropdownButtonFormField<PaymentMethod>(
                     initialValue: method,
-                    decoration: const InputDecoration(labelText: 'Payment Method'),
+                    decoration: InputDecoration(
+                      labelText: isTamil ? 'கட்டண முறை' : 'Payment Method',
+                    ),
                     items: PaymentMethod.values
-                        .map((m) => DropdownMenuItem(value: m, child: Text(m.label)))
+                        .map((m) => DropdownMenuItem(value: m, child: Text(m.labelLocalized(isTamil))))
                         .toList(),
                     onChanged: (v) {
                       if (v != null) setSheetState(() => method = v);
@@ -81,7 +97,9 @@ class PaymentsScreen extends StatelessWidget {
                   const SizedBox(height: 10),
                   TextField(
                     controller: refCtrl,
-                    decoration: const InputDecoration(labelText: 'Reference No. (optional)'),
+                    decoration: InputDecoration(
+                      labelText: isTamil ? 'குறிப்பு எண் (விருப்பம்)' : 'Reference No. (optional)',
+                    ),
                   ),
                   const SizedBox(height: 14),
                   ElevatedButton(
@@ -140,7 +158,7 @@ class PaymentsScreen extends StatelessWidget {
                 leading: const Icon(Icons.payments_rounded, color: AppColors.tealAccent),
                 title: Text('${p.tripCode} • ${p.companyName}',
                     style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
-                subtitle: Text('${p.method.label}${p.referenceNo.isNotEmpty ? ' • ${p.referenceNo}' : ''}'),
+                subtitle: Text('${p.method.labelLocalized(s.isTamil)}${p.referenceNo.isNotEmpty ? ' • ${p.referenceNo}' : ''}'),
                 trailing: Text(
                   '₹${p.amount.toStringAsFixed(0)}',
                   style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: AppColors.success),

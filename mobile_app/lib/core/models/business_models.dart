@@ -51,6 +51,17 @@ extension TripCategoryX on TripCategory {
         TripCategory.warehouseTransport => 'Warehouse Transport',
         TripCategory.other => 'Other',
       };
+
+  String labelLocalized(bool isTamil) => !isTamil
+      ? label
+      : switch (this) {
+          TripCategory.industrialGoods => 'தொழிற்சாலை சரக்கு போக்குவரத்து',
+          TripCategory.houseShifting => 'வீடு மாற்றம்',
+          TripCategory.furnitureDelivery => 'மரச்சாமான்கள் விநியோகம்',
+          TripCategory.commercialDelivery => 'வணிக விநியோகம்',
+          TripCategory.warehouseTransport => 'கிடங்கு போக்குவரத்து',
+          TripCategory.other => 'மற்றவை',
+        };
 }
 
 class CustomerRecord {
@@ -120,6 +131,15 @@ extension PaymentMethodX on PaymentMethod {
         PaymentMethod.bankTransfer => 'Bank Transfer',
         PaymentMethod.other => 'Other',
       };
+
+  String labelLocalized(bool isTamil) => !isTamil
+      ? label
+      : switch (this) {
+          PaymentMethod.cash => 'ரொக்கம்',
+          PaymentMethod.upi => 'UPI',
+          PaymentMethod.bankTransfer => 'வங்கி பரிமாற்றம்',
+          PaymentMethod.other => 'மற்றவை',
+        };
 }
 
 class TripItem {

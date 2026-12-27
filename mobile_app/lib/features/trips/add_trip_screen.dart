@@ -395,7 +395,7 @@ class _AddTripScreenState extends State<AddTripScreen> {
                 labelText: isTamil ? 'இடத்தின் பெயர் *' : 'Location Name *',
                 isDense: true,
               ),
-              validator: (v) => (v ?? '').trim().isEmpty ? 'Required' : null,
+              validator: (v) => (v ?? '').trim().isEmpty ? (isTamil ? 'தேவை' : 'Required') : null,
             ),
             const SizedBox(height: 10),
             TextFormField(
@@ -404,7 +404,7 @@ class _AddTripScreenState extends State<AddTripScreen> {
                 labelText: isTamil ? 'முழு முகவரி *' : 'Full Address *',
                 isDense: true,
               ),
-              validator: (v) => (v ?? '').trim().isEmpty ? 'Required' : null,
+              validator: (v) => (v ?? '').trim().isEmpty ? (isTamil ? 'தேவை' : 'Required') : null,
             ),
             const SizedBox(height: 10),
             Row(
@@ -503,7 +503,7 @@ class _AddTripScreenState extends State<AddTripScreen> {
                   prefixIcon: const Icon(Icons.category_outlined),
                 ),
                 items: TripCategory.values
-                    .map((c) => DropdownMenuItem(value: c, child: Text(c.label)))
+                    .map((c) => DropdownMenuItem(value: c, child: Text(c.labelLocalized(s.isTamil))))
                     .toList(),
                 onChanged: (v) {
                   if (v != null) setState(() => _category = v);
@@ -636,7 +636,7 @@ class _AddTripScreenState extends State<AddTripScreen> {
                       decoration: InputDecoration(labelText: s.isTamil ? 'தூரம் (கி.மீ)' : 'Distance (km)'),
                       validator: (v) {
                         final n = double.tryParse((v ?? '').trim());
-                        if (n == null || n < 0) return 'Enter >= 0';
+                        if (n == null || n < 0) return s.isTamil ? '0 அல்லது மேல் உள்ளிடவும்' : 'Enter >= 0';
                         return null;
                       },
                     ),
@@ -713,7 +713,7 @@ class _AddTripScreenState extends State<AddTripScreen> {
                       decoration: InputDecoration(labelText: s.isTamil ? 'வாடகை (₹)' : 'Base Charge (₹)'),
                       validator: (v) {
                         final n = double.tryParse((v ?? '').trim());
-                        if (n == null || n < 0) return 'Invalid ₹';
+                        if (n == null || n < 0) return s.isTamil ? 'தவறான தொகை' : 'Invalid ₹';
                         return null;
                       },
                     ),

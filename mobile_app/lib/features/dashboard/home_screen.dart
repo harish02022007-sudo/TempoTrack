@@ -115,8 +115,10 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                   label: Text(
                     store.isOnline
-                        ? (pendingSync > 0 ? '$pendingSync pending' : 'Online')
-                        : 'Offline',
+                        ? (pendingSync > 0
+                            ? (s.isTamil ? '$pendingSync நிலுவை' : '$pendingSync pending')
+                            : (s.isTamil ? 'ஆன்லைன்' : 'Online'))
+                        : (s.isTamil ? 'ஆஃப்லைன்' : 'Offline'),
                     style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
                   ),
                   visualDensity: VisualDensity.compact,
@@ -228,7 +230,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                         if (pendingSync > 0)
                           Text(
-                            '$pendingSync to sync',
+                            s.isTamil ? '$pendingSync ஒத்திசைக்க' : '$pendingSync to sync',
                             style: const TextStyle(color: Colors.amberAccent, fontSize: 12, fontWeight: FontWeight.w600),
                           ),
                       ],
@@ -254,7 +256,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     Expanded(
                       child: _MiniStatCard(
                         label: s.todayKm,
-                        value: '${store.todayDistanceKm.toStringAsFixed(0)} km',
+                        value: '${store.todayDistanceKm.toStringAsFixed(0)} ${s.isTamil ? 'கி.மீ' : 'km'}',
                         icon: Icons.route_rounded,
                         color: AppColors.cyanAccent,
                       ),

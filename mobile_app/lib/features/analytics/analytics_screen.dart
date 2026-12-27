@@ -33,6 +33,15 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
     'Export',
   ];
 
+  static const _sectionsTa = [
+    'கண்ணோட்டம்',
+    'ஒப்பீடு',
+    'நிறுவனங்கள்',
+    'செலவுகள்',
+    'போக்குகள்',
+    'ஏற்றுமதி',
+  ];
+
   String _formatDate(DateTime d) =>
       '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
 
@@ -52,7 +61,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
     if (mounted) setState(() => _refreshing = false);
   }
 
-  void _openDateFilterSheet() {
+  void _openDateFilterSheet(bool isTamil) {
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
@@ -63,8 +72,10 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Select Date Range',
-                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+              Text(
+                isTamil ? 'தேதி வரம்பைத் தேர்ந்தெடுக்கவும்' : 'Select Date Range',
+                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+              ),
               const SizedBox(height: 12),
               Wrap(
                 spacing: 8,
@@ -217,17 +228,20 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
   @override
   Widget build(BuildContext context) {
     final scope = AppStringsScope.of(context);
+    final isTamil = scope.strings.isTamil;
     final store = scope.store;
 
     // Strict Driver-only access guard
     if (!store.isDriver) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Advanced Analytics')),
-        body: const Center(
+        appBar: AppBar(title: Text(isTamil ? 'மேம்பட்ட பகுப்பாய்வு' : 'Advanced Analytics')),
+        body: Center(
           child: Padding(
-            padding: EdgeInsets.all(24),
+            padding: const EdgeInsets.all(24),
             child: Text(
-              'Access Denied: Driver Analytics is available exclusively to authenticated Driver accounts.',
+              isTamil
+                  ? 'அனுமதி மறுக்கப்பட்டது: இந்தப் பகுப்பாய்வு ஓட்டுநர் கணக்குகளுக்கு மட்டுமே.'
+                  : 'Access Denied: Driver Analytics is available exclusively to authenticated Driver accounts.',
               textAlign: TextAlign.center,
             ),
           ),
@@ -246,10 +260,13 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
 
         return Scaffold(
           appBar: AppBar(
-            title: const Text('Advanced Analytics', style: TextStyle(fontWeight: FontWeight.w800)),
+            title: Text(
+              isTamil ? 'மேம்பட்ட பகுப்பாய்வு' : 'Advanced Analytics',
+              style: const TextStyle(fontWeight: FontWeight.w800),
+            ),
             actions: [
               IconButton(
-                tooltip: 'Refresh analytics',
+                tooltip: isTamil ? 'பகுப்பாய்வைப் புதுப்பி' : 'Refresh analytics',
                 onPressed: _refreshing ? null : () => _refresh(store),
                 icon: _refreshing
                     ? const SizedBox(
@@ -264,9 +281,11 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
           body: ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
             children: [
-              const Text(
-                'Understand your transportation business performance.',
-                style: TextStyle(fontSize: 12.5, color: Colors.grey),
+              Text(
+                isTamil
+                    ? 'உங்கள் போக்குவரத்து வணிக செயல்பாட்டைப் புரிந்துகொள்ளுங்கள்.'
+                    : 'Understand your transportation business performance.',
+                style: const TextStyle(fontSize: 12.5, color: Colors.grey),
               ),
               const SizedBox(height: 10),
               // Compact Filter & Sync Bar
@@ -274,7 +293,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                 children: [
                   Expanded(
                     child: OutlinedButton.icon(
-                      onPressed: _openDateFilterSheet,
+                      onPressed: () => _openDateFilterSheet(isTamil),
                       icon: const Icon(Icons.date_range_rounded, size: 17),
                       label: Text(
                         _preset == AnalyticsDatePreset.custom
@@ -296,9 +315,9 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                     label: Text(
                       store.isOnline
                           ? (lastSync == null
-                              ? 'Local'
+                              ? (isTamil ? 'சாதனம்' : 'Local')
                               : '${lastSync.hour.toString().padLeft(2, '0')}:${lastSync.minute.toString().padLeft(2, '0')}')
-                          : 'Offline',
+                          : (isTamil ? 'ஆஃப்லைன்' : 'Offline'),
                       style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
                     ),
                     visualDensity: VisualDensity.compact,
@@ -314,7 +333,9 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Text(
-                    '${store.pendingSyncCount} local record(s) pending cloud sync — included in analytics.',
+                    isTamil
+                        ? '${store.pendingSyncCount} பதிவு(கள்) ஒத்திசைக்கப்படாமல் உள்ளன — பகுப்பாய்வில் சேர்க்கப்பட்டுள்ளன.'
+                        : '${store.pendingSyncCount} local record(s) pending cloud sync — included in analytics.',
                     style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
                   ),
                 ),
@@ -329,7 +350,10 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                   itemCount: _sections.length,
                   separatorBuilder: (_, __) => const SizedBox(width: 8),
                   itemBuilder: (context, idx) => ChoiceChip(
-                    label: Text(_sections[idx], style: const TextStyle(fontSize: 12.5)),
+                    label: Text(
+                      isTamil ? _sectionsTa[idx] : _sections[idx],
+                      style: const TextStyle(fontSize: 12.5),
+                    ),
                     selected: _sectionIndex == idx,
                     onSelected: (_) => setState(() => _sectionIndex = idx),
                   ),

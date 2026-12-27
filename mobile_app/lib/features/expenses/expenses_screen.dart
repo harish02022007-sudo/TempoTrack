@@ -38,7 +38,9 @@ class ExpensesScreen extends StatelessWidget {
                   const SizedBox(height: 12),
                   TextField(
                     controller: stationCtrl,
-                    decoration: const InputDecoration(labelText: 'Fuel Station'),
+                    decoration: InputDecoration(
+                      labelText: isTamil ? 'பெட்ரோல் பங்க் பெயர்' : 'Fuel Station',
+                    ),
                   ),
                   const SizedBox(height: 10),
                   Row(
@@ -48,7 +50,9 @@ class ExpensesScreen extends StatelessWidget {
                           controller: litresCtrl,
                           keyboardType: const TextInputType.numberWithOptions(decimal: true),
                           onChanged: (_) => setSheetState(() {}),
-                          decoration: const InputDecoration(labelText: 'Litres'),
+                          decoration: InputDecoration(
+                            labelText: isTamil ? 'லிட்டர்' : 'Litres',
+                          ),
                         ),
                       ),
                       const SizedBox(width: 10),
@@ -57,7 +61,9 @@ class ExpensesScreen extends StatelessWidget {
                           controller: priceCtrl,
                           keyboardType: const TextInputType.numberWithOptions(decimal: true),
                           onChanged: (_) => setSheetState(() {}),
-                          decoration: const InputDecoration(labelText: 'Price / L (₹)'),
+                          decoration: InputDecoration(
+                            labelText: isTamil ? '1 லிட்டர் விலை (₹)' : 'Price / L (₹)',
+                          ),
                         ),
                       ),
                     ],
@@ -66,14 +72,18 @@ class ExpensesScreen extends StatelessWidget {
                   TextField(
                     controller: odoCtrl,
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    decoration: const InputDecoration(labelText: 'Odometer Reading (optional)'),
+                    decoration: InputDecoration(
+                      labelText: isTamil ? 'ஓடோமீட்டர் அளவு (விருப்பம்)' : 'Odometer Reading (optional)',
+                    ),
                   ),
                   const SizedBox(height: 10),
                   DropdownButtonFormField<PaymentMethod>(
                     initialValue: method,
-                    decoration: const InputDecoration(labelText: 'Payment Method'),
+                    decoration: InputDecoration(
+                      labelText: isTamil ? 'கட்டண முறை' : 'Payment Method',
+                    ),
                     items: PaymentMethod.values
-                        .map((m) => DropdownMenuItem(value: m, child: Text(m.label)))
+                        .map((m) => DropdownMenuItem(value: m, child: Text(m.labelLocalized(isTamil))))
                         .toList(),
                     onChanged: (v) {
                       if (v != null) setSheetState(() => method = v);
@@ -81,7 +91,9 @@ class ExpensesScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    'Total Purchase: ₹${total.toStringAsFixed(2)}',
+                    isTamil
+                        ? 'மொத்த டீசல் தொகை: ₹${total.toStringAsFixed(2)}'
+                        : 'Total Purchase: ₹${total.toStringAsFixed(2)}',
                     style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.primaryBlue),
                   ),
                   const SizedBox(height: 14),
@@ -140,7 +152,9 @@ class ExpensesScreen extends StatelessWidget {
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
                   initialValue: category,
-                  decoration: const InputDecoration(labelText: 'Category'),
+                  decoration: InputDecoration(
+                    labelText: isTamil ? 'செலவு வகை' : 'Category',
+                  ),
                   items: kExpenseCategories
                       .map((c) => DropdownMenuItem(value: c, child: Text(c)))
                       .toList(),
@@ -151,25 +165,33 @@ class ExpensesScreen extends StatelessWidget {
                 const SizedBox(height: 10),
                 TextField(
                   controller: descCtrl,
-                  decoration: const InputDecoration(labelText: 'Description'),
+                  decoration: InputDecoration(
+                    labelText: isTamil ? 'விவரம்' : 'Description',
+                  ),
                 ),
                 const SizedBox(height: 10),
                 TextField(
                   controller: vendorCtrl,
-                  decoration: const InputDecoration(labelText: 'Vendor / Workshop'),
+                  decoration: InputDecoration(
+                    labelText: isTamil ? 'கடை / பட்டறை' : 'Vendor / Workshop',
+                  ),
                 ),
                 const SizedBox(height: 10),
                 TextField(
                   controller: amountCtrl,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  decoration: const InputDecoration(labelText: 'Amount (₹)'),
+                  decoration: InputDecoration(
+                    labelText: isTamil ? 'தொகை (₹)' : 'Amount (₹)',
+                  ),
                 ),
                 const SizedBox(height: 10),
                 DropdownButtonFormField<PaymentMethod>(
                   initialValue: method,
-                  decoration: const InputDecoration(labelText: 'Payment Method'),
+                  decoration: InputDecoration(
+                    labelText: isTamil ? 'கட்டண முறை' : 'Payment Method',
+                  ),
                   items: PaymentMethod.values
-                      .map((m) => DropdownMenuItem(value: m, child: Text(m.label)))
+                      .map((m) => DropdownMenuItem(value: m, child: Text(m.labelLocalized(isTamil))))
                       .toList(),
                   onChanged: (v) {
                     if (v != null) setSheetState(() => method = v);
@@ -254,7 +276,7 @@ class ExpensesScreen extends StatelessWidget {
                 child: ListTile(
                   leading: const Icon(Icons.local_gas_station_rounded, color: AppColors.primaryBlue),
                   title: Text(f.fuelStation, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
-                  subtitle: Text('${f.litres} L × ₹${f.pricePerLitre.toStringAsFixed(2)} • ${f.method.label}'),
+                  subtitle: Text('${f.litres} ${s.isTamil ? 'லி' : 'L'} × ₹${f.pricePerLitre.toStringAsFixed(2)} • ${f.method.labelLocalized(s.isTamil)}'),
                   trailing: Text('₹${f.totalAmount.toStringAsFixed(0)}',
                       style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
                 ),

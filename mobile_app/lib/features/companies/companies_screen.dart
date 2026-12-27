@@ -27,17 +27,26 @@ class CompaniesScreen extends StatelessWidget {
               Text(isTamil ? 'புதிய நிறுவனம்' : 'Add Company',
                   style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
               const SizedBox(height: 12),
-              TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Company Name')),
+              TextField(
+                controller: nameCtrl,
+                decoration: InputDecoration(labelText: isTamil ? 'நிறுவனத்தின் பெயர்' : 'Company Name'),
+              ),
               const SizedBox(height: 10),
-              TextField(controller: contactCtrl, decoration: const InputDecoration(labelText: 'Contact Person')),
+              TextField(
+                controller: contactCtrl,
+                decoration: InputDecoration(labelText: isTamil ? 'தொடர்பு நபர்' : 'Contact Person'),
+              ),
               const SizedBox(height: 10),
               TextField(
                 controller: phoneCtrl,
                 keyboardType: TextInputType.phone,
-                decoration: const InputDecoration(labelText: 'Phone Number'),
+                decoration: InputDecoration(labelText: isTamil ? 'தொலைபேசி எண்' : 'Phone Number'),
               ),
               const SizedBox(height: 10),
-              TextField(controller: locCtrl, decoration: const InputDecoration(labelText: 'Location')),
+              TextField(
+                controller: locCtrl,
+                decoration: InputDecoration(labelText: isTamil ? 'முகவரி / இடம்' : 'Location'),
+              ),
               const SizedBox(height: 14),
               ElevatedButton(
                 onPressed: () {
@@ -113,8 +122,9 @@ class CompaniesScreen extends StatelessWidget {
                 leading: const Icon(Icons.business_rounded, color: AppColors.cyanAccent),
                 title: Text(c.name, style: const TextStyle(fontWeight: FontWeight.w700)),
                 subtitle: Text(
-                  '${c.location}\n${c.contactPerson} • ${c.phone}\n'
-                  '${companyTrips.length} trip(s) • ${s.isTamil ? 'பில் எடுக்க தட்டவும்' : 'Tap to generate PDF bill'}',
+                  s.isTamil
+                      ? '${c.location}\n${c.contactPerson} • ${c.phone}\n${companyTrips.length} பயணம் • பில் எடுக்க தட்டவும்'
+                      : '${c.location}\n${c.contactPerson} • ${c.phone}\n${companyTrips.length} trip(s) • Tap to generate PDF bill',
                 ),
                 isThreeLine: true,
                 trailing: Column(

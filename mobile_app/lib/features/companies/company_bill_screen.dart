@@ -625,7 +625,7 @@ class _CompanyBillScreenState extends State<CompanyBillScreen> {
                                   child: OutlinedButton.icon(
                                     onPressed: _pickFromDate,
                                     icon: const Icon(Icons.date_range_rounded, size: 16),
-                                    label: Text('From\n${_fmtDate(_fromDate)}',
+                                    label: Text('${isTamil ? 'முதல்' : 'From'}\n${_fmtDate(_fromDate)}',
                                         textAlign: TextAlign.center, style: const TextStyle(fontSize: 11)),
                                   ),
                                 ),
@@ -634,7 +634,7 @@ class _CompanyBillScreenState extends State<CompanyBillScreen> {
                                   child: OutlinedButton.icon(
                                     onPressed: _pickToDate,
                                     icon: const Icon(Icons.event_rounded, size: 16),
-                                    label: Text('To\n${_fmtDate(_toDate)}',
+                                    label: Text('${isTamil ? 'வரை' : 'To'}\n${_fmtDate(_toDate)}',
                                         textAlign: TextAlign.center, style: const TextStyle(fontSize: 11)),
                                   ),
                                 ),
@@ -642,7 +642,9 @@ class _CompanyBillScreenState extends State<CompanyBillScreen> {
                             ),
                             const SizedBox(height: 6),
                             Text(
-                              'Selected: $_rangeDays day(s) (maximum 1 month / 31 days)',
+                              isTamil
+                                  ? 'தேர்வு: $_rangeDays நாள் (அதிகபட்சம் 1 மாதம் / 31 நாட்கள்)'
+                                  : 'Selected: $_rangeDays day(s) (maximum 1 month / 31 days)',
                               style: const TextStyle(fontSize: 11, color: AppColors.secondaryText),
                             ),
                             const SizedBox(height: 10),
@@ -651,7 +653,10 @@ class _CompanyBillScreenState extends State<CompanyBillScreen> {
                                 Expanded(
                                   child: TextField(
                                     controller: _billNoCtrl,
-                                    decoration: const InputDecoration(labelText: 'Bill No', isDense: true),
+                                    decoration: InputDecoration(
+                                      labelText: isTamil ? 'பில் எண்' : 'Bill No',
+                                      isDense: true,
+                                    ),
                                   ),
                                 ),
                                 const SizedBox(width: 10),
@@ -659,7 +664,10 @@ class _CompanyBillScreenState extends State<CompanyBillScreen> {
                                   child: OutlinedButton.icon(
                                     onPressed: _pickBillDate,
                                     icon: const Icon(Icons.calendar_today_rounded, size: 14),
-                                    label: Text('Bill: ${_fmtDate(_billDate)}', style: const TextStyle(fontSize: 11)),
+                                    label: Text(
+                                      '${isTamil ? 'பில் தேதி' : 'Bill'}: ${_fmtDate(_billDate)}',
+                                      style: const TextStyle(fontSize: 11),
+                                    ),
                                   ),
                                 ),
                               ],
@@ -670,14 +678,20 @@ class _CompanyBillScreenState extends State<CompanyBillScreen> {
                                 Expanded(
                                   child: TextField(
                                     controller: _driverNameCtrl,
-                                    decoration: const InputDecoration(labelText: 'Driver / Business', isDense: true),
+                                    decoration: InputDecoration(
+                                      labelText: isTamil ? 'ஓட்டுநர் / நிறுவனம்' : 'Driver / Business',
+                                      isDense: true,
+                                    ),
                                   ),
                                 ),
                                 const SizedBox(width: 10),
                                 Expanded(
                                   child: TextField(
                                     controller: _vehicleNoCtrl,
-                                    decoration: const InputDecoration(labelText: 'Vehicle No (opt.)', isDense: true),
+                                    decoration: InputDecoration(
+                                      labelText: isTamil ? 'வாகன எண் (விருப்பம்)' : 'Vehicle No (opt.)',
+                                      isDense: true,
+                                    ),
                                   ),
                                 ),
                               ],
@@ -686,7 +700,10 @@ class _CompanyBillScreenState extends State<CompanyBillScreen> {
                             TextField(
                               controller: _notesCtrl,
                               maxLines: 2,
-                              decoration: const InputDecoration(labelText: 'Bill Notes / Terms', isDense: true),
+                              decoration: InputDecoration(
+                                labelText: isTamil ? 'பில் குறிப்புகள் / விதிமுறைகள்' : 'Bill Notes / Terms',
+                                isDense: true,
+                              ),
                             ),
                           ],
                         ),
@@ -698,12 +715,16 @@ class _CompanyBillScreenState extends State<CompanyBillScreen> {
                     Row(
                       children: [
                         Expanded(
-                          child: _BillMetric(label: 'Trips', value: '${trips.length}', color: AppColors.primaryBlue),
+                          child: _BillMetric(
+                            label: isTamil ? 'பயணங்கள்' : 'Trips',
+                            value: '${trips.length}',
+                            color: AppColors.primaryBlue,
+                          ),
                         ),
                         const SizedBox(width: 8),
                         Expanded(
                           child: _BillMetric(
-                            label: 'Billed',
+                            label: isTamil ? 'மொத்தம்' : 'Billed',
                             value: '₹${totalBilled.toStringAsFixed(0)}',
                             color: AppColors.cyanAccent,
                           ),
@@ -711,7 +732,7 @@ class _CompanyBillScreenState extends State<CompanyBillScreen> {
                         const SizedBox(width: 8),
                         Expanded(
                           child: _BillMetric(
-                            label: 'Paid',
+                            label: isTamil ? 'பெற்றது' : 'Paid',
                             value: '₹${totalPaid.toStringAsFixed(0)}',
                             color: AppColors.success,
                           ),
@@ -719,7 +740,7 @@ class _CompanyBillScreenState extends State<CompanyBillScreen> {
                         const SizedBox(width: 8),
                         Expanded(
                           child: _BillMetric(
-                            label: 'Due',
+                            label: isTamil ? 'நிலுவை' : 'Due',
                             value: '₹${balanceDue.toStringAsFixed(0)}',
                             color: balanceDue > 0 ? AppColors.danger : AppColors.success,
                           ),
@@ -746,7 +767,11 @@ class _CompanyBillScreenState extends State<CompanyBillScreen> {
                                         totalDistance: totalDistance,
                                       ),
                               icon: const Icon(Icons.download_rounded),
-                              label: Text(_generating ? 'Generating...' : 'Download PDF'),
+                              label: Text(
+                                _generating
+                                    ? (isTamil ? 'உருவாக்குகிறது...' : 'Generating...')
+                                    : (isTamil ? 'PDF பதிவிறக்கு' : 'Download PDF'),
+                              ),
                             ),
                           ),
                           const SizedBox(width: 10),
@@ -767,7 +792,7 @@ class _CompanyBillScreenState extends State<CompanyBillScreen> {
                                 minimumSize: const Size.fromHeight(48),
                               ),
                               icon: const Icon(Icons.print_rounded),
-                              label: const Text('Preview / Print'),
+                              label: Text(isTamil ? 'பார்வை / அச்சு' : 'Preview / Print'),
                             ),
                           ),
                         ],
@@ -776,17 +801,21 @@ class _CompanyBillScreenState extends State<CompanyBillScreen> {
 
                     // Live Trip List Preview
                     Text(
-                      'Trips Included (${trips.length}) • ${totalDistance.toStringAsFixed(1)} km',
+                      isTamil
+                          ? 'இணைக்கப்பட்ட பயணங்கள் (${trips.length}) • ${totalDistance.toStringAsFixed(1)} கி.மீ'
+                          : 'Trips Included (${trips.length}) • ${totalDistance.toStringAsFixed(1)} km',
                       style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
                     ),
                     const SizedBox(height: 8),
                     if (trips.isEmpty)
-                      const Card(
+                      Card(
                         child: Padding(
-                          padding: EdgeInsets.all(18),
+                          padding: const EdgeInsets.all(18),
                           child: Text(
-                            'No trips matched this company in the selected date range.',
-                            style: TextStyle(color: AppColors.secondaryText, fontSize: 13),
+                            isTamil
+                                ? 'தேர்ந்தெடுக்கப்பட்ட தேதியில் இந்த நிறுவனத்திற்கு பயணங்கள் இல்லை.'
+                                : 'No trips matched this company in the selected date range.',
+                            style: const TextStyle(color: AppColors.secondaryText, fontSize: 13),
                           ),
                         ),
                       )

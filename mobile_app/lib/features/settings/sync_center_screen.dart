@@ -26,11 +26,17 @@ class SyncCenterScreen extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              'Trips: ${store.trips.length}  •  Payments: ${store.payments.length}  •  '
-              'Fuel: ${store.fuelRecords.length}\n'
-              'Expenses: ${store.expenses.length}  •  Companies: ${store.companies.length}  •  '
-              'Customers: ${store.customers.length}\n'
-              'Pending Outbox: ${store.pendingSyncCount}  •  Size: $sizeKb KB',
+              isTamil
+                  ? 'பயணங்கள்: ${store.trips.length}  •  கட்டணங்கள்: ${store.payments.length}  •  '
+                    'டீசல்: ${store.fuelRecords.length}\n'
+                    'செலவுகள்: ${store.expenses.length}  •  நிறுவனங்கள்: ${store.companies.length}  •  '
+                    'வாடிக்கையாளர்கள்: ${store.customers.length}\n'
+                    'நிலுவை வரிசை: ${store.pendingSyncCount}  •  அளவு: $sizeKb KB'
+                  : 'Trips: ${store.trips.length}  •  Payments: ${store.payments.length}  •  '
+                    'Fuel: ${store.fuelRecords.length}\n'
+                    'Expenses: ${store.expenses.length}  •  Companies: ${store.companies.length}  •  '
+                    'Customers: ${store.customers.length}\n'
+                    'Pending Outbox: ${store.pendingSyncCount}  •  Size: $sizeKb KB',
               style: const TextStyle(fontSize: 13, height: 1.5, color: AppColors.secondaryText),
             ),
             const SizedBox(height: 16),
@@ -80,10 +86,16 @@ class SyncCenterScreen extends StatelessWidget {
                   color: store.isOnline ? AppColors.success : AppColors.warning,
                 ),
                 title: Text(
-                  store.isOnline ? 'Online Mode' : 'Offline Mode (Simulated)',
+                  store.isOnline
+                      ? (s.isTamil ? 'ஆன்லைன் நிலை' : 'Online Mode')
+                      : (s.isTamil ? 'ஆஃப்லைன் நிலை' : 'Offline Mode (Simulated)'),
                   style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
-                subtitle: Text('${store.pendingSyncCount} item(s) waiting in Outbox queue'),
+                subtitle: Text(
+                  s.isTamil
+                      ? '${store.pendingSyncCount} பதிவு(கள்) ஒத்திசைக்க காத்திருக்கின்றன'
+                      : '${store.pendingSyncCount} item(s) waiting in Outbox queue',
+                ),
                 value: store.isOnline,
                 onChanged: (_) => store.toggleOnlineStatus(),
               ),
@@ -99,10 +111,16 @@ class SyncCenterScreen extends StatelessWidget {
                         SnackBar(
                           content: Text(
                             synced > 0
-                                ? 'Synced $synced record(s) — local copies preserved.'
+                                ? (s.isTamil
+                                    ? '$synced பதிவு(கள்) ஒத்திசைக்கப்பட்டன.'
+                                    : 'Synced $synced record(s) — local copies preserved.')
                                 : (store.isOnline
-                                    ? 'Everything is already up to date.'
-                                    : 'Device is offline — sync paused safely.'),
+                                    ? (s.isTamil
+                                        ? 'அனைத்து தரவுகளும் புதுப்பிக்கப்பட்டுள்ளன.'
+                                        : 'Everything is already up to date.')
+                                    : (s.isTamil
+                                        ? 'சாதனம் ஆஃப்லைனில் உள்ளது — ஒத்திசைவு நிறுத்தப்பட்டது.'
+                                        : 'Device is offline — sync paused safely.')),
                           ),
                         ),
                       );
@@ -114,7 +132,11 @@ class SyncCenterScreen extends StatelessWidget {
                       child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                     )
                   : const Icon(Icons.sync_rounded),
-              label: Text(store.isSyncing ? 'Syncing...' : 'Sync Now'),
+              label: Text(
+                store.isSyncing
+                    ? (s.isTamil ? 'ஒத்திசைக்கிறது...' : 'Syncing...')
+                    : (s.isTamil ? 'இப்போது ஒத்திசை' : 'Sync Now'),
+              ),
             ),
             const SizedBox(height: 10),
             OutlinedButton.icon(
@@ -127,14 +149,22 @@ class SyncCenterScreen extends StatelessWidget {
               label: Text(s.isTamil ? 'காப்புப்பிரதி (JSON) எடு' : 'Export Backup (JSON)'),
             ),
             const SizedBox(height: 20),
-            Text('Pending Outbox Queue (${store.outbox.length})',
-                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+            Text(
+              s.isTamil
+                  ? 'நிலுவை வரிசை (${store.outbox.length})'
+                  : 'Pending Outbox Queue (${store.outbox.length})',
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+            ),
             const SizedBox(height: 8),
             if (store.outbox.isEmpty)
-              const Card(
+              Card(
                 child: ListTile(
-                  leading: Icon(Icons.check_circle_rounded, color: AppColors.success),
-                  title: Text('All local records are synchronized!'),
+                  leading: const Icon(Icons.check_circle_rounded, color: AppColors.success),
+                  title: Text(
+                    s.isTamil
+                        ? 'அனைத்து தரவுகளும் ஒத்திசைக்கப்பட்டுள்ளன!'
+                        : 'All local records are synchronized!',
+                  ),
                 ),
               )
             else
@@ -163,7 +193,10 @@ class SyncCenterScreen extends StatelessWidget {
                 ),
               ),
             const SizedBox(height: 20),
-            const Text('Sync Logs', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+            Text(
+              s.isTamil ? 'ஒத்திசைவு பதிவுகள்' : 'Sync Logs',
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+            ),
             const SizedBox(height: 8),
             ...store.syncLogs.take(10).map(
               (log) => Card(

@@ -14,8 +14,10 @@ interface ToastMessage {
 
 interface AppContextValue {
   isAuthenticated: boolean;
+  authInitializing: boolean;
   roleLoading: boolean;
   userRole: UserRole;
+  userName: string;
   supabaseReady: boolean;
   authMode: 'fastapi' | 'supabase';
   activeBusiness: ActiveBusiness | null;
@@ -48,9 +50,11 @@ const AppContext = createContext<AppContextValue | undefined>(undefined);
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [authInitializing, setAuthInitializing] = useState(true);
   const [roleLoading, setRoleLoading] = useState(false);
   // Default to least-privileged role until verified from public.profiles
   const [userRole, setUserRole] = useState<UserRole>('driver');
+  const [userName, setUserName] = useState('');
   const [userEmail, setUserEmail] = useState('');
   const [activeBusiness, setActiveBusiness] = useState<ActiveBusiness | null>(null);
   const [lastRefreshedAt, setLastRefreshedAt] = useState<Date>(new Date());
@@ -109,27 +113,37 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   useEffect(() => {
     if (isFastApiEnabled) {
       void (async () => {
-        const refreshed = await fastApiAuth.refreshSession();
-        if (!refreshed) return;
         try {
+          const refreshed = await fastApiAuth.refreshSession();
+          if (!refreshed) return;
           const me = await fastApiAuth.me();
           setUserEmail(me.email);
+          setUserName(me.full_name || '');
           setUserRole(me.role === 'main_admin' ? 'main_admin' : 'driver');
           setIsAuthenticated(true);
           setLastRefreshedAt(new Date());
           verifiedUserIdRef.current = me.id;
         } catch {
           setIsAuthenticated(false);
+        } finally {
+          setAuthInitializing(false);
         }
       })();
       return;
     }
 
-    if (!supabase) return;
+    if (!supabase) {
+      setAuthInitializing(false);
+      return;
+    }
 
-    supabase.auth.getSession().then(({ data }) => {
-      if (data.session?.user) {
-        void hydrateSession(data.session.user.id, data.session.user.email ?? '');
+    supabase.auth.getSession().then(async ({ data }) => {
+      try {
+        if (data.session?.user) {
+          await hydrateSession(data.session.user.id, data.session.user.email ?? '');
+        }
+      } finally {
+        setAuthInitializing(false);
       }
     });
 
@@ -162,6 +176,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const data = await fastApiAuth.login(email, password);
       setActivePage('overview');
       setUserEmail(data.user.email);
+      setUserName(data.user.full_name || '');
       setUserRole(data.user.role === 'main_admin' ? 'main_admin' : 'driver');
       setIsAuthenticated(true);
       setLastRefreshedAt(new Date());
@@ -225,8 +240,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     <AppContext.Provider
       value={{
         isAuthenticated,
+        authInitializing,
         roleLoading,
         userRole,
+        userName,
         supabaseReady: isFastApiEnabled || isSupabaseConfigured,
         authMode: isFastApiEnabled ? 'fastapi' : 'supabase',
         activeBusiness,

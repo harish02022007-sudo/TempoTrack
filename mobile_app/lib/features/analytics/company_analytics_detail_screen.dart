@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../../core/localization/app_strings.dart';
 import '../../core/services/driver_analytics_engine.dart';
 import 'widgets/analytics_charts.dart';
 
@@ -9,6 +10,7 @@ class CompanyAnalyticsDetailScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isTamil = AppStringsScope.of(context).strings.isTamil;
     final now = DateTime.now();
     final endYm = YearMonth.fromDate(now);
     final months = List.generate(6, (i) => endYm.addMonths(-(5 - i)));
@@ -40,37 +42,37 @@ class CompanyAnalyticsDetailScreen extends StatelessWidget {
             childAspectRatio: 1.38,
             children: [
               KpiMetricCard(
-                title: 'Total Trips',
+                title: isTamil ? 'மொத்த பயணங்கள்' : 'Total Trips',
                 value: '${metric.tripCount}',
                 icon: Icons.local_shipping_rounded,
                 color: AnalyticsPalette.tripsBlue,
               ),
               KpiMetricCard(
-                title: 'Total Earnings',
+                title: isTamil ? 'மொத்த வருவாய்' : 'Total Earnings',
                 value: formatInr(metric.totalEarnings),
                 icon: Icons.currency_rupee_rounded,
                 color: AnalyticsPalette.earningsGreen,
               ),
               KpiMetricCard(
-                title: 'Total Distance',
-                value: '${metric.totalKm.toStringAsFixed(1)} km',
+                title: isTamil ? 'மொத்த தூரம்' : 'Total Distance',
+                value: '${metric.totalKm.toStringAsFixed(1)} ${isTamil ? 'கி.மீ' : 'km'}',
                 icon: Icons.route_rounded,
                 color: AnalyticsPalette.distanceCyan,
               ),
               KpiMetricCard(
-                title: 'Avg / Trip',
+                title: isTamil ? 'சராசரி / பயணம்' : 'Avg / Trip',
                 value: formatInr(metric.avgEarningsPerTrip),
                 icon: Icons.analytics_outlined,
                 color: AnalyticsPalette.profitPurple,
               ),
               KpiMetricCard(
-                title: 'Collected',
+                title: isTamil ? 'பெற்றது' : 'Collected',
                 value: formatInr(metric.collectedPayments),
                 icon: Icons.payments_rounded,
                 color: AnalyticsPalette.paymentsTeal,
               ),
               KpiMetricCard(
-                title: 'Pending',
+                title: isTamil ? 'நிலுவை' : 'Pending',
                 value: formatInr(metric.pendingPayments),
                 icon: Icons.pending_actions_rounded,
                 color: AnalyticsPalette.pendingOrange,
@@ -84,8 +86,10 @@ class CompanyAnalyticsDetailScreen extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Month-wise Trip History',
-                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                  Text(
+                    isTamil ? 'மாதாந்திர பயண வரலாறு' : 'Month-wise Trip History',
+                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                  ),
                   const SizedBox(height: 12),
                   TrendLineChart(
                     color: AnalyticsPalette.tripsBlue,
@@ -93,7 +97,9 @@ class CompanyAnalyticsDetailScreen extends StatelessWidget {
                         .map((m) => TrendPoint(
                               label: m.shortLabel,
                               value: (tripByMonth[m] ?? 0).toDouble(),
-                              formatted: '${tripByMonth[m] ?? 0} trip(s)',
+                              formatted: isTamil
+                                  ? '${tripByMonth[m] ?? 0} பயணம்'
+                                  : '${tripByMonth[m] ?? 0} trip(s)',
                             ))
                         .toList(),
                   ),
@@ -108,8 +114,10 @@ class CompanyAnalyticsDetailScreen extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Month-wise Revenue History',
-                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                  Text(
+                    isTamil ? 'மாதாந்திர வருவாய் வரலாறு' : 'Month-wise Revenue History',
+                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                  ),
                   const SizedBox(height: 12),
                   TrendLineChart(
                     color: AnalyticsPalette.earningsGreen,
@@ -127,7 +135,9 @@ class CompanyAnalyticsDetailScreen extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           Text(
-            'Associated Trips (${metric.trips.length})',
+            isTamil
+                ? 'தொடர்புடைய பயணங்கள் (${metric.trips.length})'
+                : 'Associated Trips (${metric.trips.length})',
             style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
           ),
           const SizedBox(height: 8),

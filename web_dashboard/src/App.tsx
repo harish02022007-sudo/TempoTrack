@@ -31,10 +31,19 @@ import {
   FastApiTripsPage,
 } from './pages/FastApiAdminPages';
 import { FastApiFeedbackPage } from './pages/FastApiFeedbackPage';
+import { SplashOverlay } from './components/SplashOverlay';
 
 const DashboardRouter: React.FC = () => {
-  const { isAuthenticated, roleLoading, userRole, authMode, logout, activePage } = useApp();
+  const { isAuthenticated, authInitializing, roleLoading, userRole, authMode, logout, activePage } = useApp();
   const isFastApi = authMode === 'fastapi';
+
+  // Wait for initial session check before deciding between Login vs Dashboard
+  // so LoginPage never flashes on page refresh.
+  if (authInitializing) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-[#071327] via-[#0e2a5c] to-[#1d4ed8]" />
+    );
+  }
 
   if (!isAuthenticated) {
     return <LoginPage />;
@@ -118,6 +127,7 @@ const DashboardRouter: React.FC = () => {
 export function App() {
   return (
     <AppProvider>
+      <SplashOverlay />
       <DashboardRouter />
     </AppProvider>
   );

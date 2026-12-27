@@ -10,16 +10,23 @@ import {
   Info,
   RefreshCw,
   ShieldCheck,
+  Sparkles,
+  TrendingUp,
   Truck,
   Users,
   Wallet,
   Wrench,
 } from 'lucide-react';
 import {
+  Area,
+  AreaChart,
   Bar,
   BarChart,
   CartesianGrid,
   Cell,
+  Legend,
+  Pie,
+  PieChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -123,7 +130,7 @@ const fmtTime = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '—';
 
 export const FastApiAdminCenter: React.FC = () => {
-  const { searchQuery, notify, theme } = useApp();
+  const { searchQuery, notify, theme, userName } = useApp();
   const isDark = theme === 'dark';
 
   const [tab, setTab] = useState<CenterTab>('overview');
@@ -203,6 +210,94 @@ export const FastApiAdminCenter: React.FC = () => {
     ],
     [s]
   );
+
+  const tripStatusNonZero = useMemo(
+    () => tripStatusChart.filter((d) => d.value > 0),
+    [tripStatusChart]
+  );
+
+  const expenseMixChart = useMemo(
+    () =>
+      [
+        { name: 'Diesel', value: num(s.diesel_purchases), color: '#F59E0B' },
+        { name: 'Maintenance', value: num(s.maintenance_expenses), color: '#6366F1' },
+        { name: 'Other', value: num(s.other_expenses), color: '#EC4899' },
+      ].filter((d) => d.value > 0),
+    [s]
+  );
+
+  const monthlyTrendData = useMemo(() => {
+    const map = new Map<string, { month: string; revenue: number; collected: number; expenses: number }>();
+    const ensure = (iso: string) => {
+      const key = (iso || '').slice(0, 7);
+      if (!key) return null;
+      if (!map.has(key)) {
+        const [y, m] = key.split('-');
+        const label = new Date(Number(y), Number(m) - 1, 1).toLocaleString('en-IN', {
+          month: 'short',
+          year: '2-digit',
+        });
+        map.set(key, { month: label, revenue: 0, collected: 0, expenses: 0 });
+      }
+      return map.get(key)!;
+    };
+
+    for (const t of data?.trips ?? []) {
+      if (t.status === 'Cancelled') continue;
+      const bucket = ensure(t.trip_date);
+      if (bucket) bucket.revenue += num(t.total_revenue);
+    }
+    for (const p of data?.payments ?? []) {
+      const bucket = ensure(p.payment_date);
+      if (bucket) bucket.collected += num(p.amount);
+    }
+    for (const f of data?.fuel_records ?? []) {
+      const bucket = ensure(f.purchase_date);
+      if (bucket) bucket.expenses += num(f.total_amount);
+    }
+    for (const e of data?.expenses ?? []) {
+      const bucket = ensure(e.expense_date);
+      if (bucket) bucket.expenses += num(e.amount);
+    }
+
+    return Array.from(map.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([, val]) => val);
+  }, [data]);
+
+  const driverLeaderboard = useMemo(
+    () =>
+      (data?.drivers ?? [])
+        .slice(0, 6)
+        .map((d) => ({
+          name: d.full_name.split(' ')[0] || d.full_name,
+          revenue: num(d.revenue_earned),
+          collected: num(d.payments_collected),
+          trips: num(d.trip_count),
+        }))
+        .sort((a, b) => b.revenue - a.revenue),
+    [data]
+  );
+
+  const categoryChart = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const t of data?.trips ?? []) {
+      const cat = (t.trip_category || 'Other').replace(' Transport', '');
+      counts.set(cat, (counts.get(cat) ?? 0) + 1);
+    }
+    const palette = ['#2563EB', '#06B6D4', '#8B5CF6', '#10B981', '#F59E0B', '#EC4899'];
+    return Array.from(counts.entries())
+      .map(([name, trips], idx) => ({
+        name,
+        trips,
+        color: palette[idx % palette.length],
+      }))
+      .sort((a, b) => b.trips - a.trips);
+  }, [data]);
+
+  const collectionRate = num(s.revenue_earned) > 0
+    ? Math.min(100, Math.round((num(s.cash_collected) / num(s.revenue_earned)) * 100))
+    : 0;
 
   const filteredDrivers = (data?.drivers ?? []).filter(
     (d) =>
@@ -318,72 +413,355 @@ export const FastApiAdminCenter: React.FC = () => {
       {/* OVERVIEW */}
       {tab === 'overview' && (
         <div className="space-y-6">
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <KpiCard title="Total Drivers" value={String(num(s.total_drivers))} subtitle={`${num(s.active_drivers)} active • ${num(s.inactive_drivers)} suspended`} icon={Users} accent="blue" />
-            <KpiCard title="Active JWT Sessions" value={String(num(s.active_sessions))} subtitle={`${num(s.unverified_users)} unverified email`} icon={Activity} accent="teal" />
-            <KpiCard title="Total Trips" value={String(num(s.total_trips))} subtitle={`${num(s.completed_trips)} completed • ${num(s.total_distance_km).toFixed(0)} km`} icon={Truck} accent="cyan" />
-            <KpiCard title="Total Expenses" value={formatINR(num(s.total_expenses))} subtitle={`Diesel: ${formatINR(num(s.diesel_purchases))}`} icon={Fuel} accent="amber" />
-            <KpiCard title="Revenue Earned" value={formatINR(num(s.revenue_earned))} subtitle="Completed trips (driver-reported)" icon={Wallet} accent="emerald" />
-            <KpiCard title="Payments Collected" value={formatINR(num(s.cash_collected))} subtitle="Actual recorded receipts" icon={CreditCard} accent="teal" />
-            <KpiCard title="Outstanding Balance" value={formatINR(num(s.outstanding_payments))} subtitle="Completed − Valid payments" icon={AlertTriangle} accent="amber" />
-            <KpiCard
-              title="Operating Profit"
-              value={formatINR(num(s.operating_profit))}
-              subtitle={`Expenses: ${formatINR(num(s.total_expenses))}`}
-              icon={ShieldCheck}
-              accent={num(s.operating_profit) < 0 ? 'rose' : 'emerald'}
-            />
+          {/* Vibrant Animated Hero Banner */}
+          <div className="tt-fade-up relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#071a3d] via-[#133b8a] to-[#0ea5e9] p-6 text-white shadow-xl">
+            {/* Decorative floating shapes */}
+            <div className="tt-float pointer-events-none absolute -right-12 -top-12 h-52 w-52 rounded-full bg-cyan-300/20 blur-2xl" />
+            <div className="tt-float-delayed pointer-events-none absolute bottom-0 left-1/3 h-40 w-40 rounded-full bg-emerald-400/20 blur-2xl" />
+            <div className="tt-float pointer-events-none absolute right-24 top-8 h-12 w-12 rotate-45 rounded-xl border border-white/20 bg-white/10" />
+            <div className="tt-float-delayed pointer-events-none absolute bottom-6 right-10 h-8 w-8 rounded-full border border-cyan-200/35 bg-cyan-200/15" />
+
+            <div className="relative z-10 flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+              <div>
+                <div className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-[11px] font-semibold text-cyan-100 backdrop-blur-sm">
+                  <Sparkles className="h-3.5 w-3.5 text-amber-300" />
+                  Live Fleet Analytics • {startDate} → {endDate}
+                </div>
+                <h2 className="mt-3 text-2xl font-black tracking-tight sm:text-3xl">
+                  <span className="tt-shimmer-text">
+                    Welcome back, {userName || 'Harish R'} (Admin)!
+                  </span>{' '}
+                  <span className="tt-wave">👋</span>
+                </h2>
+                <p className="mt-1 text-xs text-cyan-100/85 sm:text-sm">
+                  {num(s.total_drivers)} drivers • {num(s.total_trips)} trips logged • {num(s.total_distance_km).toFixed(0)} km covered
+                </p>
+              </div>
+
+              <div className="w-full max-w-xs rounded-2xl border border-white/20 bg-white/10 p-4 backdrop-blur-md">
+                <div className="flex items-center justify-between text-xs font-semibold text-cyan-100">
+                  <span className="flex items-center gap-1.5">
+                    <TrendingUp className="h-4 w-4 text-emerald-300" />
+                    Payment Collection Rate
+                  </span>
+                  <span className="text-base font-black text-white">{collectionRate}%</span>
+                </div>
+                <div className="mt-2.5 h-2.5 w-full overflow-hidden rounded-full bg-white/20">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-emerald-300 via-cyan-300 to-amber-300 transition-all duration-700"
+                    style={{ width: `${collectionRate}%` }}
+                  />
+                </div>
+                <p className="mt-2 text-[11px] text-cyan-100/80">
+                  {formatINR(num(s.cash_collected))} collected of {formatINR(num(s.revenue_earned))} earned
+                </p>
+              </div>
+            </div>
           </div>
 
+          {/* Colorful Interactive KPI Grid */}
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="tt-card-interactive tt-fade-up rounded-3xl" style={{ animationDelay: '0.05s' }}>
+              <KpiCard title="Total Drivers" value={String(num(s.total_drivers))} subtitle={`${num(s.active_drivers)} active • ${num(s.inactive_drivers)} suspended`} icon={Users} accent="blue" />
+            </div>
+            <div className="tt-card-interactive tt-fade-up rounded-3xl" style={{ animationDelay: '0.1s' }}>
+              <KpiCard title="Active JWT Sessions" value={String(num(s.active_sessions))} subtitle={`${num(s.unverified_users)} unverified email`} icon={Activity} accent="teal" />
+            </div>
+            <div className="tt-card-interactive tt-fade-up rounded-3xl" style={{ animationDelay: '0.15s' }}>
+              <KpiCard title="Total Trips" value={String(num(s.total_trips))} subtitle={`${num(s.completed_trips)} completed • ${num(s.total_distance_km).toFixed(0)} km`} icon={Truck} accent="cyan" />
+            </div>
+            <div className="tt-card-interactive tt-fade-up rounded-3xl" style={{ animationDelay: '0.2s' }}>
+              <KpiCard title="Total Expenses" value={formatINR(num(s.total_expenses))} subtitle={`Diesel: ${formatINR(num(s.diesel_purchases))}`} icon={Fuel} accent="amber" />
+            </div>
+            <div className="tt-card-interactive tt-fade-up rounded-3xl" style={{ animationDelay: '0.25s' }}>
+              <KpiCard title="Revenue Earned" value={formatINR(num(s.revenue_earned))} subtitle="Completed trips (driver-reported)" icon={Wallet} accent="emerald" />
+            </div>
+            <div className="tt-card-interactive tt-fade-up rounded-3xl" style={{ animationDelay: '0.3s' }}>
+              <KpiCard title="Payments Collected" value={formatINR(num(s.cash_collected))} subtitle="Actual recorded receipts" icon={CreditCard} accent="teal" />
+            </div>
+            <div className="tt-card-interactive tt-fade-up rounded-3xl" style={{ animationDelay: '0.35s' }}>
+              <KpiCard title="Outstanding Balance" value={formatINR(num(s.outstanding_payments))} subtitle="Completed − Valid payments" icon={AlertTriangle} accent="amber" />
+            </div>
+            <div className="tt-card-interactive tt-fade-up rounded-3xl" style={{ animationDelay: '0.4s' }}>
+              <KpiCard
+                title="Operating Profit"
+                value={formatINR(num(s.operating_profit))}
+                subtitle={`Expenses: ${formatINR(num(s.total_expenses))}`}
+                icon={ShieldCheck}
+                accent={num(s.operating_profit) < 0 ? 'rose' : 'emerald'}
+              />
+            </div>
+          </div>
+
+          {/* Row 1 Charts: Monthly Financial Trend + Trip Status Donut */}
           <div className="grid gap-5 lg:grid-cols-3">
-            <div className="rounded-3xl border border-slate-200 bg-white p-5 dark:border-navy-border dark:bg-navy-surface lg:col-span-2">
-              <h3 className="text-sm font-bold text-ink-primary dark:text-white">Trip Status Distribution</h3>
-              <p className="text-xs text-ink-secondary dark:text-slate-400">Filtered date range ({startDate} → {endDate})</p>
-              <div className="mt-4 h-56">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={tripStatusChart}>
-                    <CartesianGrid strokeDasharray="3 3" stroke={isDark ? '#1E2D45' : '#E2E8F0'} />
-                    <XAxis dataKey="name" tick={{ fill: isDark ? '#CBD5E1' : '#475569', fontSize: 12 }} />
-                    <YAxis allowDecimals={false} tick={{ fill: isDark ? '#CBD5E1' : '#475569', fontSize: 12 }} />
-                    <Tooltip contentStyle={{ backgroundColor: isDark ? '#0B1220' : '#FFFFFF', borderRadius: 12 }} />
-                    <Bar dataKey="value" radius={[8, 8, 0, 0]}>
-                      {tripStatusChart.map((entry) => (
-                        <Cell key={entry.name} fill={entry.color} />
-                      ))}
-                    </Bar>
-                  </BarChart>
-                </ResponsiveContainer>
+            <div className="tt-card-interactive rounded-3xl border border-slate-200 bg-white p-5 shadow-soft dark:border-navy-border dark:bg-navy-surface lg:col-span-2">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="text-sm font-bold text-ink-primary dark:text-white">
+                    Monthly Revenue, Collections & Expenses
+                  </h3>
+                  <p className="text-xs text-ink-secondary dark:text-slate-400">
+                    Interactive live trend from PostgreSQL records
+                  </p>
+                </div>
+                <span className="rounded-full bg-blue-50 px-2.5 py-1 text-[10px] font-bold text-blue-700 dark:bg-blue-500/15 dark:text-blue-300">
+                  Area Chart
+                </span>
+              </div>
+              <div className="mt-4 h-64">
+                {monthlyTrendData.length === 0 ? (
+                  <EmptyState title="No trend data yet" description="Trips, payments, and expenses will appear here automatically." />
+                ) : (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <AreaChart data={monthlyTrendData}>
+                      <defs>
+                        <linearGradient id="revGrad" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="5%" stopColor="#10B981" stopOpacity={0.45} />
+                          <stop offset="95%" stopColor="#10B981" stopOpacity={0.0} />
+                        </linearGradient>
+                        <linearGradient id="colGrad" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="5%" stopColor="#06B6D4" stopOpacity={0.4} />
+                          <stop offset="95%" stopColor="#06B6D4" stopOpacity={0.0} />
+                        </linearGradient>
+                        <linearGradient id="expGrad" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="5%" stopColor="#F59E0B" stopOpacity={0.35} />
+                          <stop offset="95%" stopColor="#F59E0B" stopOpacity={0.0} />
+                        </linearGradient>
+                      </defs>
+                      <CartesianGrid strokeDasharray="3 3" stroke={isDark ? '#1E2D45' : '#E2E8F0'} />
+                      <XAxis dataKey="month" tick={{ fill: isDark ? '#CBD5E1' : '#475569', fontSize: 11 }} />
+                      <YAxis tick={{ fill: isDark ? '#CBD5E1' : '#475569', fontSize: 11 }} />
+                      <Tooltip
+                        formatter={(value: number) => formatINR(value)}
+                        contentStyle={{
+                          backgroundColor: isDark ? '#0B1220' : '#FFFFFF',
+                          borderColor: isDark ? '#334155' : '#E2E8F0',
+                          color: isDark ? '#F8FAFC' : '#0F172A',
+                          borderRadius: 12,
+                          fontSize: 12,
+                        }}
+                        itemStyle={{ color: isDark ? '#F8FAFC' : '#0F172A', fontWeight: 600 }}
+                        labelStyle={{ color: isDark ? '#93C5FD' : '#1E3A8A', fontWeight: 700 }}
+                      />
+                      <Legend wrapperStyle={{ fontSize: 11 }} />
+                      <Area type="monotone" dataKey="revenue" name="Revenue" stroke="#10B981" strokeWidth={2.5} fill="url(#revGrad)" />
+                      <Area type="monotone" dataKey="collected" name="Collected" stroke="#06B6D4" strokeWidth={2.5} fill="url(#colGrad)" />
+                      <Area type="monotone" dataKey="expenses" name="Expenses" stroke="#F59E0B" strokeWidth={2} fill="url(#expGrad)" />
+                    </AreaChart>
+                  </ResponsiveContainer>
+                )}
               </div>
             </div>
 
-            <div className="rounded-3xl border border-slate-200 bg-white p-5 dark:border-navy-border dark:bg-navy-surface">
-              <h3 className="text-sm font-bold text-ink-primary dark:text-white">Expense Summary & Alerts</h3>
-              <div className="mt-4 space-y-3 text-xs">
-                <div className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2.5 dark:bg-navy-deep">
-                  <span className="flex items-center gap-2 text-ink-secondary dark:text-slate-300"><Fuel className="h-4 w-4 text-amber-500" />Diesel Purchases</span>
+            <div className="tt-card-interactive rounded-3xl border border-slate-200 bg-white p-5 shadow-soft dark:border-navy-border dark:bg-navy-surface">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="text-sm font-bold text-ink-primary dark:text-white">Trip Status Share</h3>
+                  <p className="text-xs text-ink-secondary dark:text-slate-400">Live status breakdown</p>
+                </div>
+                <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
+                  Donut
+                </span>
+              </div>
+              <div className="mt-3 h-52">
+                {tripStatusNonZero.length === 0 ? (
+                  <EmptyState title="No trips yet" description="Create trips to see status breakdown." />
+                ) : (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie
+                        data={tripStatusNonZero}
+                        dataKey="value"
+                        nameKey="name"
+                        cx="50%"
+                        cy="50%"
+                        innerRadius={48}
+                        outerRadius={78}
+                        paddingAngle={4}
+                        cornerRadius={6}
+                      >
+                        {tripStatusNonZero.map((entry) => (
+                          <Cell key={entry.name} fill={entry.color} />
+                        ))}
+                      </Pie>
+                      <Tooltip
+                        contentStyle={{
+                          backgroundColor: isDark ? '#0B1220' : '#FFFFFF',
+                          borderColor: isDark ? '#334155' : '#E2E8F0',
+                          color: isDark ? '#F8FAFC' : '#0F172A',
+                          borderRadius: 12,
+                          fontSize: 12,
+                        }}
+                        itemStyle={{ color: isDark ? '#F8FAFC' : '#0F172A', fontWeight: 600 }}
+                        labelStyle={{ color: isDark ? '#93C5FD' : '#1E3A8A', fontWeight: 700 }}
+                      />
+                    </PieChart>
+                  </ResponsiveContainer>
+                )}
+              </div>
+              <div className="mt-1 grid grid-cols-2 gap-2 text-[11px]">
+                {tripStatusChart.map((item) => (
+                  <div key={item.name} className="flex items-center justify-between rounded-xl bg-slate-50 px-2.5 py-1.5 dark:bg-navy-deep">
+                    <span className="flex items-center gap-1.5 font-medium text-ink-secondary dark:text-slate-300">
+                      <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: item.color }} />
+                      {item.name}
+                    </span>
+                    <span className="font-bold text-ink-primary dark:text-white">{item.value}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Row 2 Charts: Driver Leaderboard + Expense Donut + Categories */}
+          <div className="grid gap-5 lg:grid-cols-3">
+            <div className="tt-card-interactive rounded-3xl border border-slate-200 bg-white p-5 shadow-soft dark:border-navy-border dark:bg-navy-surface">
+              <h3 className="text-sm font-bold text-ink-primary dark:text-white">Driver Leaderboard</h3>
+              <p className="text-xs text-ink-secondary dark:text-slate-400">Revenue vs Collected per driver</p>
+              <div className="mt-4 h-56">
+                {driverLeaderboard.length === 0 ? (
+                  <EmptyState title="No drivers yet" description="Registered drivers appear here." />
+                ) : (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={driverLeaderboard}>
+                      <CartesianGrid strokeDasharray="3 3" stroke={isDark ? '#1E2D45' : '#E2E8F0'} />
+                      <XAxis dataKey="name" tick={{ fill: isDark ? '#CBD5E1' : '#475569', fontSize: 11 }} />
+                      <YAxis tick={{ fill: isDark ? '#CBD5E1' : '#475569', fontSize: 11 }} />
+                      <Tooltip
+                        formatter={(value: number) => formatINR(value)}
+                        contentStyle={{
+                          backgroundColor: isDark ? '#0B1220' : '#FFFFFF',
+                          borderColor: isDark ? '#334155' : '#E2E8F0',
+                          color: isDark ? '#F8FAFC' : '#0F172A',
+                          borderRadius: 12,
+                          fontSize: 12,
+                        }}
+                        itemStyle={{ color: isDark ? '#F8FAFC' : '#0F172A', fontWeight: 600 }}
+                        labelStyle={{ color: isDark ? '#93C5FD' : '#1E3A8A', fontWeight: 700 }}
+                      />
+                      <Legend wrapperStyle={{ fontSize: 11 }} />
+                      <Bar dataKey="revenue" name="Revenue" fill="#3B82F6" radius={[6, 6, 0, 0]} />
+                      <Bar dataKey="collected" name="Collected" fill="#10B981" radius={[6, 6, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                )}
+              </div>
+            </div>
+
+            <div className="tt-card-interactive rounded-3xl border border-slate-200 bg-white p-5 shadow-soft dark:border-navy-border dark:bg-navy-surface">
+              <h3 className="text-sm font-bold text-ink-primary dark:text-white">Expense Mix</h3>
+              <p className="text-xs text-ink-secondary dark:text-slate-400">Diesel, Maintenance & Other</p>
+              <div className="mt-3 h-44">
+                {expenseMixChart.length === 0 ? (
+                  <EmptyState title="No expenses logged" description="Fuel & expense entries appear here." />
+                ) : (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie
+                        data={expenseMixChart}
+                        dataKey="value"
+                        nameKey="name"
+                        cx="50%"
+                        cy="50%"
+                        innerRadius={38}
+                        outerRadius={68}
+                        paddingAngle={4}
+                        cornerRadius={6}
+                      >
+                        {expenseMixChart.map((entry) => (
+                          <Cell key={entry.name} fill={entry.color} />
+                        ))}
+                      </Pie>
+                      <Tooltip
+                        formatter={(value: number) => formatINR(value)}
+                        contentStyle={{
+                          backgroundColor: isDark ? '#0B1220' : '#FFFFFF',
+                          borderColor: isDark ? '#334155' : '#E2E8F0',
+                          color: isDark ? '#F8FAFC' : '#0F172A',
+                          borderRadius: 12,
+                          fontSize: 12,
+                        }}
+                        itemStyle={{ color: isDark ? '#F8FAFC' : '#0F172A', fontWeight: 600 }}
+                        labelStyle={{ color: isDark ? '#93C5FD' : '#1E3A8A', fontWeight: 700 }}
+                      />
+                    </PieChart>
+                  </ResponsiveContainer>
+                )}
+              </div>
+              <div className="mt-2 space-y-1.5 text-xs">
+                <div className="flex items-center justify-between rounded-xl bg-amber-50 px-3 py-1.5 dark:bg-amber-500/10">
+                  <span className="flex items-center gap-1.5 font-medium text-amber-800 dark:text-amber-300"><Fuel className="h-3.5 w-3.5" />Diesel</span>
                   <span className="font-bold text-ink-primary dark:text-white">{formatINR(num(s.diesel_purchases))}</span>
                 </div>
-                <div className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2.5 dark:bg-navy-deep">
-                  <span className="flex items-center gap-2 text-ink-secondary dark:text-slate-300"><Wrench className="h-4 w-4 text-blue-500" />Maintenance</span>
+                <div className="flex items-center justify-between rounded-xl bg-indigo-50 px-3 py-1.5 dark:bg-indigo-500/10">
+                  <span className="flex items-center gap-1.5 font-medium text-indigo-800 dark:text-indigo-300"><Wrench className="h-3.5 w-3.5" />Maintenance</span>
                   <span className="font-bold text-ink-primary dark:text-white">{formatINR(num(s.maintenance_expenses))}</span>
                 </div>
-                <div className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2.5 dark:bg-navy-deep">
-                  <span className="text-ink-secondary dark:text-slate-300">Other Expenses</span>
+                <div className="flex items-center justify-between rounded-xl bg-pink-50 px-3 py-1.5 dark:bg-pink-500/10">
+                  <span className="font-medium text-pink-800 dark:text-pink-300">Other</span>
                   <span className="font-bold text-ink-primary dark:text-white">{formatINR(num(s.other_expenses))}</span>
                 </div>
-                {num(s.unverified_users) > 0 && (
-                  <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-200">
-                    {num(s.unverified_users)} account(s) pending email OTP verification.
-                  </div>
-                )}
-                {num(s.inactive_drivers) > 0 && (
-                  <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-rose-800 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-200">
-                    {num(s.inactive_drivers)} suspended driver account(s).
-                  </div>
+              </div>
+            </div>
+
+            <div className="tt-card-interactive rounded-3xl border border-slate-200 bg-white p-5 shadow-soft dark:border-navy-border dark:bg-navy-surface">
+              <h3 className="text-sm font-bold text-ink-primary dark:text-white">Trip Categories</h3>
+              <p className="text-xs text-ink-secondary dark:text-slate-400">Most common goods transport types</p>
+              <div className="mt-4 h-56">
+                {categoryChart.length === 0 ? (
+                  <EmptyState title="No categories yet" description="Trips grouped by category appear here." />
+                ) : (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={categoryChart} layout="vertical" margin={{ left: 10 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke={isDark ? '#1E2D45' : '#E2E8F0'} />
+                      <XAxis type="number" allowDecimals={false} tick={{ fill: isDark ? '#CBD5E1' : '#475569', fontSize: 11 }} />
+                      <YAxis
+                        type="category"
+                        dataKey="name"
+                        width={96}
+                        tick={{ fill: isDark ? '#CBD5E1' : '#475569', fontSize: 10 }}
+                      />
+                      <Tooltip
+                        contentStyle={{
+                          backgroundColor: isDark ? '#0B1220' : '#FFFFFF',
+                          borderColor: isDark ? '#334155' : '#E2E8F0',
+                          color: isDark ? '#F8FAFC' : '#0F172A',
+                          borderRadius: 12,
+                          fontSize: 12,
+                        }}
+                        itemStyle={{ color: isDark ? '#F8FAFC' : '#0F172A', fontWeight: 600 }}
+                        labelStyle={{ color: isDark ? '#93C5FD' : '#1E3A8A', fontWeight: 700 }}
+                      />
+                      <Bar dataKey="trips" name="Trips" radius={[0, 8, 8, 0]}>
+                        {categoryChart.map((entry) => (
+                          <Cell key={entry.name} fill={entry.color} />
+                        ))}
+                      </Bar>
+                    </BarChart>
+                  </ResponsiveContainer>
                 )}
               </div>
             </div>
           </div>
+
+          {/* Alerts Strip */}
+          {(num(s.unverified_users) > 0 || num(s.inactive_drivers) > 0) && (
+            <div className="grid gap-3 sm:grid-cols-2">
+              {num(s.unverified_users) > 0 && (
+                <div className="flex items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-semibold text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-200">
+                  <AlertTriangle className="h-4 w-4 shrink-0" />
+                  {num(s.unverified_users)} account(s) pending email OTP verification.
+                </div>
+              )}
+              {num(s.inactive_drivers) > 0 && (
+                <div className="flex items-center gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-800 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-200">
+                  <AlertTriangle className="h-4 w-4 shrink-0" />
+                  {num(s.inactive_drivers)} suspended driver account(s).
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
 

@@ -82,6 +82,149 @@ html.dark .text-ink-secondary {
   background: rgba(100, 116, 139, 0.55);
 }
 
+/* Guarantee readable chart tooltips in dark mode */
+html.dark .recharts-default-tooltip {
+  background-color: #0b1220 !important;
+  border-color: #334155 !important;
+  color: #f8fafc !important;
+}
+
+html.dark .recharts-tooltip-item,
+html.dark .recharts-tooltip-item-name,
+html.dark .recharts-tooltip-item-value,
+html.dark .recharts-tooltip-item-separator {
+  color: #f8fafc !important;
+}
+
+html.dark .recharts-tooltip-label {
+  color: #93c5fd !important;
+  font-weight: 700;
+}
+
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* Smooth TempoTrack Admin Dashboard & Splash Animations */
+@keyframes tt-pop-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.55);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes tt-fade-up {
+  0% {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes tt-pulse-halo {
+  0% {
+    transform: scale(0.9);
+    opacity: 0.45;
+  }
+  70% {
+    transform: scale(1.32);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.32);
+    opacity: 0;
+  }
+}
+
+@keyframes tt-float {
+  0%, 100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-10px) rotate(6deg);
+  }
+}
+
+@keyframes tt-progress {
+  0% {
+    width: 6%;
+  }
+  100% {
+    width: 100%;
+  }
+}
+
+@keyframes tt-shimmer {
+  0% {
+    background-position: -200% center;
+  }
+  100% {
+    background-position: 200% center;
+  }
+}
+
+@keyframes tt-wave {
+  0%, 100% { transform: rotate(0deg); }
+  25% { transform: rotate(18deg); }
+  50% { transform: rotate(-10deg); }
+  75% { transform: rotate(14deg); }
+}
+
+.tt-pop-in {
+  animation: tt-pop-in 0.75s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+.tt-fade-up {
+  animation: tt-fade-up 0.6s ease-out both;
+}
+
+.tt-pulse-halo {
+  animation: tt-pulse-halo 1.8s ease-out infinite;
+}
+
+.tt-float {
+  animation: tt-float 6s ease-in-out infinite;
+}
+
+.tt-float-delayed {
+  animation: tt-float 7.5s ease-in-out 1.2s infinite;
+}
+
+.tt-progress-bar {
+  animation: tt-progress 1.85s ease-out forwards;
+}
+
+.tt-wave {
+  display: inline-block;
+  transform-origin: 70% 80%;
+  animation: tt-wave 1.8s ease-in-out infinite;
+}
+
+.tt-shimmer-text {
+  background: linear-gradient(90deg, #ffffff 0%, #67e8f9 45%, #fde047 65%, #ffffff 100%);
+  background-size: 220% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: tt-shimmer 4s linear infinite;
+}
+
+.tt-card-interactive {
+  transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
+}
+
+.tt-card-interactive:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 14px 32px -12px rgba(29, 78, 216, 0.25);
 }

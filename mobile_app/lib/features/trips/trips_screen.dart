@@ -52,7 +52,7 @@ class _TripsScreenState extends State<TripsScreen> {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      '${trip.pickupLocationType.shortLabel} → ${trip.destinationLocationType.shortLabel} • ${trip.tripCategory.label}',
+                      '${trip.pickupLocationType.labelLocalized(isTamil)} → ${trip.destinationLocationType.labelLocalized(isTamil)} • ${trip.tripCategory.labelLocalized(isTamil)}',
                       style: const TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
@@ -79,8 +79,10 @@ class _TripsScreenState extends State<TripsScreen> {
                       ),
                     ],
                     const SizedBox(height: 4),
-                    Text('${trip.distanceKm.toStringAsFixed(0)} km • Status: ${trip.status.labelLocalized(isTamil)}',
-                        style: const TextStyle(fontSize: 12, color: AppColors.secondaryText)),
+                    Text(
+                      '${trip.distanceKm.toStringAsFixed(0)} ${isTamil ? 'கி.மீ' : 'km'} • ${isTamil ? 'நிலை' : 'Status'}: ${trip.status.labelLocalized(isTamil)}',
+                      style: const TextStyle(fontSize: 12, color: AppColors.secondaryText),
+                    ),
                     const Divider(height: 24),
                     Text(isTamil ? 'சரக்கு விவரம்' : 'Goods Items',
                         style: const TextStyle(fontWeight: FontWeight.w700)),
@@ -110,7 +112,7 @@ class _TripsScreenState extends State<TripsScreen> {
                           style: const TextStyle(fontWeight: FontWeight.w700)),
                       const SizedBox(height: 6),
                       ...tripPayments.map(
-                        (p) => Text('• ₹${p.amount.toStringAsFixed(0)} (${p.method.label})'),
+                        (p) => Text('• ₹${p.amount.toStringAsFixed(0)} (${p.method.labelLocalized(isTamil)})'),
                       ),
                     ],
                     const SizedBox(height: 18),
@@ -229,7 +231,7 @@ class _TripsScreenState extends State<TripsScreen> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      '${trip.pickupLocationType.shortLabel} → ${trip.destinationLocationType.shortLabel} • ${trip.tripCategory.label}',
+                                      '${trip.pickupLocationType.labelLocalized(s.isTamil)} → ${trip.destinationLocationType.labelLocalized(s.isTamil)} • ${trip.tripCategory.labelLocalized(s.isTamil)}',
                                       style: const TextStyle(
                                         fontSize: 10.5,
                                         fontWeight: FontWeight.w700,
@@ -240,7 +242,9 @@ class _TripsScreenState extends State<TripsScreen> {
                                     ),
                                     const SizedBox(height: 2),
                                     Text(
-                                      '${trip.tripCode} • ${trip.items.length} item(s) • ${trip.distanceKm.toStringAsFixed(0)} km',
+                                      s.isTamil
+                                          ? '${trip.tripCode} • ${trip.items.length} பொருள் • ${trip.distanceKm.toStringAsFixed(0)} கி.மீ'
+                                          : '${trip.tripCode} • ${trip.items.length} item(s) • ${trip.distanceKm.toStringAsFixed(0)} km',
                                       style: const TextStyle(fontSize: 12),
                                     ),
                                   ],
@@ -258,7 +262,9 @@ class _TripsScreenState extends State<TripsScreen> {
                                   Text(
                                     balance > 0
                                         ? (s.isTamil ? 'நிலுவை ₹${balance.toStringAsFixed(0)}' : 'Due ₹${balance.toStringAsFixed(0)}')
-                                        : (trip.syncStatus == SyncStatus.synced ? 'Synced' : 'Pending'),
+                                        : (trip.syncStatus == SyncStatus.synced
+                                            ? (s.isTamil ? 'ஒத்திசைந்தது' : 'Synced')
+                                            : (s.isTamil ? 'நிலுவையில்' : 'Pending')),
                                     style: TextStyle(
                                       fontSize: 11,
                                       fontWeight: FontWeight.w600,

@@ -3,7 +3,6 @@ import '../../core/localization/app_strings.dart';
 import '../../core/theme/app_theme.dart';
 import '../analytics/analytics_screen.dart';
 import '../companies/companies_screen.dart';
-import '../companies/company_bill_screen.dart';
 import '../feedback/feedback_screen.dart';
 import '../payments/payments_screen.dart';
 import '../reports/reports_screen.dart';
@@ -63,7 +62,11 @@ class MoreScreen extends StatelessWidget {
                   ListTile(
                     leading: const Icon(Icons.business_rounded, color: AppColors.cyanAccent),
                     title: Text(s.companies, style: const TextStyle(fontWeight: FontWeight.w600)),
-                    subtitle: Text('${store.companies.length} companies'),
+                    subtitle: Text(
+                      s.isTamil
+                          ? '${store.companies.length} நிறுவனங்கள்'
+                          : '${store.companies.length} companies',
+                    ),
                     trailing: const Icon(Icons.chevron_right_rounded),
                     onTap: () => Navigator.of(context).push(
                       MaterialPageRoute<void>(builder: (_) => const CompaniesScreen()),
@@ -71,24 +74,13 @@ class MoreScreen extends StatelessWidget {
                   ),
                   const Divider(height: 1),
                   ListTile(
-                    leading: const Icon(Icons.picture_as_pdf_rounded, color: AppColors.danger),
-                    title: Text(
-                      s.isTamil ? 'நிறுவன பில் (PDF)' : 'Company Bill Generator (PDF)',
-                      style: const TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                    subtitle: Text(
-                      s.isTamil ? '1 மாதத்திற்குள் தேதி தேர்வு செய்து PDF பதிவிறக்கவும்' : 'Custom 1-month date range & PDF export',
-                    ),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(builder: (_) => const CompanyBillScreen()),
-                    ),
-                  ),
-                  const Divider(height: 1),
-                  ListTile(
                     leading: const Icon(Icons.payments_rounded, color: AppColors.tealAccent),
                     title: Text(s.payments, style: const TextStyle(fontWeight: FontWeight.w600)),
-                    subtitle: Text('${store.payments.length} recorded'),
+                    subtitle: Text(
+                      s.isTamil
+                          ? '${store.payments.length} பதிவு செய்யப்பட்டது'
+                          : '${store.payments.length} recorded',
+                    ),
                     trailing: const Icon(Icons.chevron_right_rounded),
                     onTap: () => Navigator.of(context).push(
                       MaterialPageRoute<void>(builder: (_) => const PaymentsScreen()),
@@ -126,7 +118,11 @@ class MoreScreen extends StatelessWidget {
                       color: store.pendingSyncCount > 0 ? AppColors.warning : AppColors.success,
                     ),
                     title: Text(s.syncCenter, style: const TextStyle(fontWeight: FontWeight.w600)),
-                    subtitle: Text('${store.pendingSyncCount} pending in Outbox'),
+                    subtitle: Text(
+                      s.isTamil
+                          ? '${store.pendingSyncCount} பதிவு ஒத்திசைக்க காத்திருக்கிறது'
+                          : '${store.pendingSyncCount} pending in Outbox',
+                    ),
                     trailing: const Icon(Icons.chevron_right_rounded),
                     onTap: () => Navigator.of(context).push(
                       MaterialPageRoute<void>(builder: (_) => const SyncCenterScreen()),

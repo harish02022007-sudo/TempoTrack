@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoLocalizations, DefaultCupertinoLocalizations;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_localizations/flutter_localizations.dart'
     hide GlobalMaterialLocalizations;
@@ -322,6 +323,7 @@ class _TempoTrackAppState extends State<TempoTrackApp> {
           GlobalMaterialLocalizations.delegate,
           GlobalWidgetsLocalizations.delegate,
           GlobalCupertinoLocalizations.delegate,
+          _FallbackCupertinoLocalizationsDelegate(),
         ],
         supportedLocales: const [
           Locale('en'),
@@ -365,4 +367,22 @@ class _TempoTrackAppState extends State<TempoTrackApp> {
       ),
     );
   }
+}
+
+/// Fallback CupertinoLocalizations delegate so Tamil ('ta') never logs
+/// "A CupertinoLocalizations delegate that supports the ta locale was not found."
+class _FallbackCupertinoLocalizationsDelegate
+    extends LocalizationsDelegate<CupertinoLocalizations> {
+  const _FallbackCupertinoLocalizationsDelegate();
+
+  @override
+  bool isSupported(Locale locale) => locale.languageCode == 'ta';
+
+  @override
+  Future<CupertinoLocalizations> load(Locale locale) =>
+      DefaultCupertinoLocalizations.load(locale);
+
+  @override
+  bool shouldReload(covariant _FallbackCupertinoLocalizationsDelegate old) =>
+      false;
 }
