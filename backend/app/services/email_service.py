@@ -2,6 +2,8 @@ import logging
 import smtplib
 from email.message import EmailMessage
 
+import httpx
+
 from app.core.config import get_settings
 
 logger = logging.getLogger("tempotrack.email")
@@ -39,6 +41,43 @@ def send_otp_email(*, to_email: str, full_name: str, otp: str, purpose: str) -> 
       <p style="color:#64748b;font-size:13px;">This code expires in {settings.otp_expire_minutes} minutes. Never share this code with anyone.</p>
     </div>
     """
+
+    # Prefer Brevo HTTPS API (port 443) when configured — Render Free blocks SMTP ports 25/465/587.
+    if settings.brevo_api_key.strip():
+        try:
+            resp = httpx.post(
+                "https://api.brevo.com/v3/smtp/email",
+                headers={
+                    "api-key": settings.brevo_api_key.strip(),
+                    "content-type": "application/json",
+                    "accept": "application/json",
+                },
+                json={
+                    "sender": {
+                        "name": settings.smtp_sender_name,
+                        "email": settings.smtp_sender_email,
+                    },
+                    "to": [{"email": to_email, "name": safe_name}],
+                    "subject": subject,
+                    "htmlContent": html,
+                    "textContent": plain,
+                },
+                timeout=settings.smtp_timeout_seconds,
+            )
+            if resp.status_code >= 300:
+                logger.error(
+                    "Brevo API send failed for purpose=%s status=%s body=%s",
+                    purpose,
+                    resp.status_code,
+                    resp.text[:250],
+                )
+                raise EmailDeliveryError("Unable to send verification email right now.")
+            return
+        except EmailDeliveryError:
+            raise
+        except Exception as exc:
+            logger.error("Brevo API send failed for purpose=%s (%s)", purpose, type(exc).__name__)
+            raise EmailDeliveryError("Unable to send verification email right now.") from exc
 
     msg = EmailMessage()
     msg["Subject"] = subject

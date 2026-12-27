@@ -33,6 +33,9 @@ class Settings(BaseSettings):
     smtp_use_tls: bool = False
     smtp_timeout_seconds: int = 15
 
+    # HTTPS email API (bypasses Render Free Tier blocked SMTP ports 25/465/587)
+    brevo_api_key: str = ""
+
     frontend_url: str = "http://localhost:5173"
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:5555,http://127.0.0.1:5555,http://localhost:5556,http://127.0.0.1:5556"
     cookie_secure: bool = False
