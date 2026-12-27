@@ -123,8 +123,12 @@ export const Sidebar: React.FC = () => {
     <div className="flex h-full flex-col bg-navy-deep text-slate-300">
       <div className="flex h-16 items-center justify-between border-b border-white/10 px-4">
         <div className="flex items-center gap-3 overflow-hidden">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-brand-blue via-brand-electric to-brand-cyan text-white shadow-glow">
-            <Truck className="h-5 w-5" />
+          <div className="h-9 w-9 shrink-0 overflow-hidden rounded-xl shadow-glow ring-1 ring-white/15">
+            <img
+              src="/tempotrack_logo.png"
+              alt="TempoTrack"
+              className="h-full w-full object-cover"
+            />
           </div>
           {!sidebarCollapsed && (
             <div className="min-w-0">

@@ -125,28 +125,20 @@ class _AnimatedSplashScreenState extends State<AnimatedSplashScreen>
                           width: 104,
                           height: 104,
                           decoration: BoxDecoration(
-                            gradient: const LinearGradient(
-                              colors: [
-                                AppColors.primaryBlue,
-                                AppColors.cyanAccent,
-                              ],
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                            ),
                             borderRadius: BorderRadius.circular(28),
                             boxShadow: [
                               BoxShadow(
-                                color: AppColors.cyanAccent.withValues(alpha: 0.4),
+                                color: AppColors.cyanAccent.withValues(alpha: 0.45),
                                 blurRadius: 28,
                                 spreadRadius: 2,
                                 offset: const Offset(0, 10),
                               ),
                             ],
                           ),
-                          child: const Icon(
-                            Icons.local_shipping_rounded,
-                            color: Colors.white,
-                            size: 54,
+                          clipBehavior: Clip.antiAlias,
+                          child: Image.asset(
+                            'assets/images/tempotrack_logo.png',
+                            fit: BoxFit.cover,
                           ),
                         ),
                       ),

@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import { Truck } from 'lucide-react';
 
 interface SplashOverlayProps {
   durationMs?: number;
@@ -39,8 +38,12 @@ export const SplashOverlay: React.FC<SplashOverlayProps> = ({ durationMs = 2000 
       {/* Pulsing halo + logo badge */}
       <div className="relative flex items-center justify-center">
         <span className="tt-pulse-halo absolute h-36 w-36 rounded-full bg-cyan-400/30" />
-        <div className="tt-pop-in relative flex h-28 w-28 items-center justify-center rounded-3xl bg-gradient-to-br from-blue-600 via-blue-500 to-cyan-400 shadow-[0_18px_50px_rgba(34,211,238,0.45)] ring-1 ring-white/25">
-          <Truck className="h-14 w-14 text-white drop-shadow" />
+        <div className="tt-pop-in relative h-28 w-28 overflow-hidden rounded-3xl shadow-[0_18px_50px_rgba(34,211,238,0.45)] ring-1 ring-white/25">
+          <img
+            src="/tempotrack_logo.png"
+            alt="TempoTrack Logo"
+            className="h-full w-full object-cover"
+          />
         </div>
       </div>
 
