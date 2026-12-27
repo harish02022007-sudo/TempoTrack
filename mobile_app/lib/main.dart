@@ -1,7 +1,11 @@
-import 'package:flutter/cupertino.dart' show CupertinoLocalizations, DefaultCupertinoLocalizations;
+import 'package:cupertino_ui/cupertino_ui.dart'
+    show
+        CupertinoLocalizations,
+        DefaultCupertinoLocalizations,
+        GlobalCupertinoLocalizations;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_localizations/flutter_localizations.dart'
-    hide GlobalMaterialLocalizations;
+    hide GlobalMaterialLocalizations, GlobalCupertinoLocalizations;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'core/database/app_store.dart';
 import 'core/localization/app_strings.dart';

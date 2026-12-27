@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
 import '../../core/database/app_store.dart';
 import '../../core/localization/app_strings.dart';
 import '../../core/models/business_models.dart';
@@ -134,26 +136,117 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
     }
   }
 
-  Future<void> _copyCsv(
+  Future<void> _exportPdf(
     DriverAnalyticsEngine engine,
     String reportType,
     String title,
     DateRange range,
+    bool isTamil,
   ) async {
-    final csv = engine.buildCsvReport(
-      reportType: reportType,
-      range: range,
-      compareA: _compareA,
-      compareB: _compareB,
-    );
-    await Clipboard.setData(ClipboardData(text: csv));
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        backgroundColor: AppColors.success,
-        content: Text('$title CSV copied — paste into Excel/Sheets or share!'),
-      ),
-    );
+    try {
+      final csvText = engine.buildCsvReport(
+        reportType: reportType,
+        range: range,
+        compareA: _compareA,
+        compareB: _compareB,
+      );
+      final rows = csvText
+          .split('\n')
+          .map((l) => l.trim())
+          .where((l) => l.isNotEmpty)
+          .map((line) => line.split(',').map((c) => c.replaceAll('"', '').trim()).toList())
+          .toList();
+
+      pw.ThemeData? pdfTheme;
+      try {
+        final baseFont = await PdfGoogleFonts.notoSansRegular();
+        final boldFont = await PdfGoogleFonts.notoSansBold();
+        pdfTheme = pw.ThemeData.withFont(base: baseFont, bold: boldFont);
+      } catch (_) {}
+
+      final doc = pw.Document(theme: pdfTheme);
+      final primary = PdfColor.fromHex('#0F2A56');
+      final borderCol = PdfColor.fromHex('#CBD5E1');
+      final headers = rows.isNotEmpty ? rows.first : <String>['Metric', 'Value'];
+      final dataRows = rows.length > 1 ? rows.sublist(1) : <List<String>>[];
+
+      doc.addPage(
+        pw.MultiPage(
+          pageFormat: PdfPageFormat.a4,
+          margin: const pw.EdgeInsets.all(28),
+          footer: (ctx) => pw.Align(
+            alignment: pw.Alignment.centerRight,
+            child: pw.Text(
+              'TempoTrack Analytics  |  Page ${ctx.pageNumber} of ${ctx.pagesCount}',
+              style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey600),
+            ),
+          ),
+          build: (ctx) => [
+            pw.Container(
+              padding: const pw.EdgeInsets.all(16),
+              decoration: pw.BoxDecoration(
+                color: primary,
+                borderRadius: pw.BorderRadius.circular(8),
+              ),
+              child: pw.Row(
+                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                children: [
+                  pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.start,
+                    children: [
+                      pw.Text(
+                        'TEMPOTRACK ANALYTICS',
+                        style: pw.TextStyle(
+                          color: PdfColors.white,
+                          fontSize: 18,
+                          fontWeight: pw.FontWeight.bold,
+                        ),
+                      ),
+                      pw.SizedBox(height: 2),
+                      pw.Text(
+                        title,
+                        style: const pw.TextStyle(color: PdfColors.grey300, fontSize: 11),
+                      ),
+                    ],
+                  ),
+                  pw.Text(
+                    '${_formatDate(range.start)} - ${_formatDate(range.end)}',
+                    style: const pw.TextStyle(color: PdfColors.grey200, fontSize: 9),
+                  ),
+                ],
+              ),
+            ),
+            pw.SizedBox(height: 16),
+            if (dataRows.isEmpty)
+              pw.Text('No data available for the selected range.', style: const pw.TextStyle(fontSize: 11))
+            else
+              pw.TableHelper.fromTextArray(
+                headerDecoration: pw.BoxDecoration(color: primary),
+                headerStyle: pw.TextStyle(color: PdfColors.white, fontSize: 9, fontWeight: pw.FontWeight.bold),
+                cellStyle: const pw.TextStyle(fontSize: 8.5),
+                border: pw.TableBorder.all(color: borderCol, width: 0.5),
+                cellPadding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+                headers: headers,
+                data: dataRows,
+              ),
+          ],
+        ),
+      );
+
+      final bytes = await doc.save();
+      final safe = reportType.replaceAll(RegExp(r'[^a-zA-Z0-9]+'), '_');
+      await Printing.sharePdf(bytes: bytes, filename: 'TempoTrack_$safe.pdf');
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: AppColors.danger,
+          content: Text(
+            isTamil ? 'PDF உருவாக்க முடியவில்லை: $e' : 'PDF export failed: $e',
+          ),
+        ),
+      );
+    }
   }
 
   void _showKpiBreakdown(String title, List<MapEntry<String, String>> rows) {
@@ -375,7 +468,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
               ] else if (_sectionIndex == 4) ...[
                 _buildPatternsAndVehicle(engine, range, kpis),
               ] else ...[
-                _buildExportSection(engine, range),
+                _buildExportSection(engine, range, isTamil),
               ],
             ],
           ),
@@ -1032,23 +1125,44 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
     );
   }
 
-  Widget _buildExportSection(DriverAnalyticsEngine engine, DateRange range) {
+  Widget _buildExportSection(DriverAnalyticsEngine engine, DateRange range, bool isTamil) {
     final reports = [
-      ('summary', 'Monthly Performance Summary', 'Trips, earnings, collected, pending, expenses & net profit'),
-      ('comparison', 'Month-to-Month Comparison', '${_compareA.shortLabel} vs ${_compareB.shortLabel}'),
-      ('company_trips', 'Company-wise Trips & Revenue', 'Deduplicated unique trips per company'),
-      ('expenses', 'Expense Breakdown', 'Diesel, maintenance & other operating costs'),
+      (
+        'summary',
+        isTamil ? 'மாதாந்திர செயல்திறன் சுருக்கம்' : 'Monthly Performance Summary',
+        isTamil ? 'பயணங்கள், வருவாய், வசூல், நிலுவை, செலவுகள் & நிகர லாபம்' : 'Trips, earnings, collected, pending, expenses & net profit',
+      ),
+      (
+        'comparison',
+        isTamil ? 'மாதாந்திர ஒப்பீடு' : 'Month-to-Month Comparison',
+        '${_compareA.shortLabel} vs ${_compareB.shortLabel}',
+      ),
+      (
+        'company_trips',
+        isTamil ? 'நிறுவனம் வாரியான பயணங்கள் & வருவாய்' : 'Company-wise Trips & Revenue',
+        isTamil ? 'ஒவ்வொரு நிறுவனத்திற்கும் தனித்த பயணக் கணக்கு' : 'Deduplicated unique trips per company',
+      ),
+      (
+        'expenses',
+        isTamil ? 'செலவுப் பங்கீடு' : 'Expense Breakdown',
+        isTamil ? 'டீசல், பராமரிப்பு & பிற செலவுகள்' : 'Diesel, maintenance & other operating costs',
+      ),
     ];
     return Column(
       children: reports.map((r) => Card(
             margin: const EdgeInsets.only(bottom: 10),
             child: ListTile(
-              leading: const Icon(Icons.file_download_outlined, color: AnalyticsPalette.tripsBlue),
+              leading: const Icon(Icons.picture_as_pdf_rounded, color: AppColors.danger),
               title: Text(r.$2, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
               subtitle: Text(r.$3, style: const TextStyle(fontSize: 12)),
-              trailing: FilledButton.tonal(
-                onPressed: () => _copyCsv(engine, r.$1, r.$2, range),
-                child: const Text('CSV'),
+              trailing: FilledButton.icon(
+                onPressed: () => _exportPdf(engine, r.$1, r.$2, range, isTamil),
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.danger,
+                  visualDensity: VisualDensity.compact,
+                ),
+                icon: const Icon(Icons.download_rounded, size: 16),
+                label: const Text('PDF'),
               ),
             ),
           )).toList(),
