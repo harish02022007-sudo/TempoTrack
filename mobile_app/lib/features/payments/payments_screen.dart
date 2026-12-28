@@ -158,7 +158,9 @@ class PaymentsScreen extends StatelessWidget {
                 leading: const Icon(Icons.payments_rounded, color: AppColors.tealAccent),
                 title: Text('${p.tripCode} • ${p.companyName}',
                     style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
-                subtitle: Text('${p.method.labelLocalized(s.isTamil)}${p.referenceNo.isNotEmpty ? ' • ${p.referenceNo}' : ''}'),
+                subtitle: Text(
+                  '${p.paymentDate.day.toString().padLeft(2, '0')}/${p.paymentDate.month.toString().padLeft(2, '0')}/${p.paymentDate.year} • ${p.method.labelLocalized(s.isTamil)}${p.referenceNo.isNotEmpty ? ' • ${p.referenceNo}' : ''}',
+                ),
                 trailing: Text(
                   '₹${p.amount.toStringAsFixed(0)}',
                   style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: AppColors.success),

@@ -15,6 +15,16 @@ class _TripsScreenState extends State<TripsScreen> {
   String _query = '';
   TripStatus? _statusFilter;
 
+  String _formatDate(DateTime d) =>
+      '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
+
+  String _formatDateTime(DateTime d) {
+    final hour12 = d.hour % 12 == 0 ? 12 : d.hour % 12;
+    final min = d.minute.toString().padLeft(2, '0');
+    final suffix = d.hour < 12 ? 'AM' : 'PM';
+    return '${_formatDate(d)} • $hour12:$min $suffix';
+  }
+
   void _openTripDetails(BuildContext context, AppStore store, TripRecord trip, bool isTamil) {
     showModalBottomSheet<void>(
       context: context,
@@ -47,6 +57,19 @@ class _TripsScreenState extends State<TripsScreen> {
                             style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
                           ),
                           visualDensity: VisualDensity.compact,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        const Icon(Icons.calendar_today_rounded, size: 13, color: AppColors.secondaryText),
+                        const SizedBox(width: 5),
+                        Text(
+                          trip.plannedAt != null
+                              ? '${isTamil ? 'தேதி' : 'Date'}: ${_formatDateTime(trip.plannedAt!)}'
+                              : '${isTamil ? 'தேதி' : 'Date'}: ${_formatDate(trip.tripDate)}',
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.secondaryText),
                         ),
                       ],
                     ),
@@ -243,8 +266,8 @@ class _TripsScreenState extends State<TripsScreen> {
                                     const SizedBox(height: 2),
                                     Text(
                                       s.isTamil
-                                          ? '${trip.tripCode} • ${trip.items.length} பொருள் • ${trip.distanceKm.toStringAsFixed(0)} கி.மீ'
-                                          : '${trip.tripCode} • ${trip.items.length} item(s) • ${trip.distanceKm.toStringAsFixed(0)} km',
+                                          ? '${_formatDate(trip.tripDate)} • ${trip.tripCode} • ${trip.items.length} பொருள் • ${trip.distanceKm.toStringAsFixed(0)} கி.மீ'
+                                          : '${_formatDate(trip.tripDate)} • ${trip.tripCode} • ${trip.items.length} item(s) • ${trip.distanceKm.toStringAsFixed(0)} km',
                                       style: const TextStyle(fontSize: 12),
                                     ),
                                   ],

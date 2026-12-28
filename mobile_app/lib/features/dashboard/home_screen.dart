@@ -332,7 +332,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           child: Text(
                             trip.status == TripStatus.planned && trip.plannedAt != null
                                 ? '${trip.tripCode} • ⏰ ${_formatDateTime(trip.plannedAt!)}'
-                                : '${trip.tripCode} • ${trip.items.map((i) => i.itemName).join(', ')}',
+                                : '${trip.tripDate.day.toString().padLeft(2, '0')}/${trip.tripDate.month.toString().padLeft(2, '0')}/${trip.tripDate.year} • ${trip.tripCode} • ${trip.items.map((i) => i.itemName).join(', ')}',
                             style: const TextStyle(fontSize: 12),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,

@@ -52,6 +52,166 @@ class _ReportsScreenState extends State<ReportsScreen> {
     return '${neg ? '-' : ''}₹$abs';
   }
 
+  String _fmtDateFull(DateTime d) =>
+      '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
+
+  void _showDayTripsSheet(BuildContext context, AppStore store, DateTime date, bool isTamil) {
+    final target = DateTime(date.year, date.month, date.day);
+    bool sameDay(DateTime d) =>
+        d.year == target.year && d.month == target.month && d.day == target.day;
+
+    final dayTrips = store.trips.where((t) => sameDay(t.tripDate)).toList();
+    final dayFuel = store.fuelRecords.where((f) => sameDay(f.purchaseDate)).toList();
+    final dayExpenses = store.expenses.where((e) => sameDay(e.expenseDate)).toList();
+    final totalRev = dayTrips
+        .where((t) => t.status != TripStatus.cancelled)
+        .fold(0.0, (s, t) => s + t.totalRevenue);
+    final totalExp = dayFuel.fold(0.0, (s, f) => s + f.totalAmount) +
+        dayExpenses.fold(0.0, (s, e) => s + e.amount);
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: DraggableScrollableSheet(
+          expand: false,
+          initialChildSize: 0.55,
+          minChildSize: 0.35,
+          maxChildSize: 0.9,
+          builder: (_, scrollCtrl) => ListView(
+            controller: scrollCtrl,
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.calendar_today_rounded, size: 18, color: AppColors.primaryBlue),
+                      const SizedBox(width: 8),
+                      Text(
+                        _fmtDateFull(target),
+                        style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
+                      ),
+                    ],
+                  ),
+                  Chip(
+                    label: Text(
+                      isTamil ? '${dayTrips.length} பயணம்' : '${dayTrips.length} trip(s)',
+                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+                    ),
+                    visualDensity: VisualDensity.compact,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '${isTamil ? 'வருவாய்' : 'Revenue'}: ${_fmtRs(totalRev)}',
+                      style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AnalyticsPalette.earningsGreen),
+                    ),
+                  ),
+                  Expanded(
+                    child: Text(
+                      '${isTamil ? 'செலவு' : 'Expenses'}: ${_fmtRs(totalExp)}',
+                      style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AnalyticsPalette.expenseRed),
+                    ),
+                  ),
+                  Text(
+                    '${isTamil ? 'லாபம்' : 'Net'}: ${_fmtRs(totalRev - totalExp)}',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w800,
+                      color: (totalRev - totalExp) >= 0 ? AnalyticsPalette.earningsGreen : AnalyticsPalette.expenseRed,
+                    ),
+                  ),
+                ],
+              ),
+              const Divider(height: 22),
+              Text(
+                isTamil ? 'அன்றைய பயணங்கள் (${dayTrips.length})' : 'Trips on ${_fmtDateFull(target)} (${dayTrips.length})',
+                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 8),
+              if (dayTrips.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Text(
+                    isTamil ? 'இந்த நாளில் பயணங்கள் எதுவும் இல்லை.' : 'No trips recorded on this date.',
+                    style: const TextStyle(color: AppColors.secondaryText, fontSize: 13),
+                  ),
+                )
+              else
+                ...dayTrips.map(
+                  (t) => Card(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    child: ListTile(
+                      title: Text(
+                        '${t.pickupCompanyName} → ${t.destinationCompanyName}',
+                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      subtitle: Text(
+                        '${t.tripCode} • ${t.distanceKm.toStringAsFixed(0)} ${isTamil ? 'கி.மீ' : 'km'} • ${t.status.labelLocalized(isTamil)}'
+                        '${t.items.isNotEmpty ? '\n${t.items.map((i) => '${i.itemName} (${i.quantity} ${i.unit})').join(', ')}' : ''}',
+                        style: const TextStyle(fontSize: 11.5),
+                      ),
+                      trailing: Text(
+                        _fmtRs(t.totalRevenue),
+                        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14, color: AnalyticsPalette.earningsGreen),
+                      ),
+                    ),
+                  ),
+                ),
+              if (dayFuel.isNotEmpty || dayExpenses.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Text(
+                  isTamil ? 'அன்றைய செலவுகள்' : 'Fuel & Expenses',
+                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 8),
+                ...dayFuel.map(
+                  (f) => Card(
+                    margin: const EdgeInsets.only(bottom: 6),
+                    child: ListTile(
+                      dense: true,
+                      leading: const Icon(Icons.local_gas_station_rounded, color: AppColors.primaryBlue, size: 19),
+                      title: Text(f.fuelStation, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
+                      subtitle: Text('${f.litres} ${isTamil ? 'லி' : 'L'} × ₹${f.pricePerLitre.toStringAsFixed(2)}'),
+                      trailing: Text(
+                        _fmtRs(f.totalAmount),
+                        style: const TextStyle(fontWeight: FontWeight.w800, color: AnalyticsPalette.expenseRed),
+                      ),
+                    ),
+                  ),
+                ),
+                ...dayExpenses.map(
+                  (e) => Card(
+                    margin: const EdgeInsets.only(bottom: 6),
+                    child: ListTile(
+                      dense: true,
+                      leading: const Icon(Icons.build_rounded, color: AppColors.warning, size: 19),
+                      title: Text(e.description, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
+                      subtitle: Text(e.category),
+                      trailing: Text(
+                        _fmtRs(e.amount),
+                        style: const TextStyle(fontWeight: FontWeight.w800, color: AnalyticsPalette.expenseRed),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   _DaySummary _buildSingleDaySummary(AppStore store, DateTime date) {
     final target = DateTime(date.year, date.month, date.day);
     final summary = _DaySummary(target);
@@ -730,8 +890,16 @@ class _ReportsScreenState extends State<ReportsScreen> {
                         isTamil ? '28 நாள் பயண செயல்பாட்டு வரைபடம்' : '28-Day Trip Activity Heatmap',
                         style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
                       ),
+                      const SizedBox(height: 3),
+                      Text(
+                        isTamil ? 'அன்றைய பயணங்களைக் காண எந்தத் தேதியையும் தட்டவும்' : 'Tap any date to view trips & expenses on that day',
+                        style: const TextStyle(fontSize: 11, color: AppColors.secondaryText),
+                      ),
                       const SizedBox(height: 10),
-                      ActivityHeatmapGrid(dailyCounts: dailyCounts),
+                      ActivityHeatmapGrid(
+                        dailyCounts: dailyCounts,
+                        onDayTap: (day) => _showDayTripsSheet(context, store, day, isTamil),
+                      ),
                     ],
                   ),
                 ),
@@ -748,6 +916,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     (d) => Card(
                       margin: const EdgeInsets.only(bottom: 8),
                       child: ListTile(
+                        onTap: () => _showDayTripsSheet(context, store, d.date, isTamil),
                         leading: Container(
                           width: 44,
                           height: 44,

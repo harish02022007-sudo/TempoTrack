@@ -276,7 +276,9 @@ class ExpensesScreen extends StatelessWidget {
                 child: ListTile(
                   leading: const Icon(Icons.local_gas_station_rounded, color: AppColors.primaryBlue),
                   title: Text(f.fuelStation, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
-                  subtitle: Text('${f.litres} ${s.isTamil ? 'லி' : 'L'} × ₹${f.pricePerLitre.toStringAsFixed(2)} • ${f.method.labelLocalized(s.isTamil)}'),
+                  subtitle: Text(
+                    '${f.purchaseDate.day.toString().padLeft(2, '0')}/${f.purchaseDate.month.toString().padLeft(2, '0')}/${f.purchaseDate.year} • ${f.litres} ${s.isTamil ? 'லி' : 'L'} × ₹${f.pricePerLitre.toStringAsFixed(2)} • ${f.method.labelLocalized(s.isTamil)}',
+                  ),
                   trailing: Text('₹${f.totalAmount.toStringAsFixed(0)}',
                       style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
                 ),
@@ -294,7 +296,9 @@ class ExpensesScreen extends StatelessWidget {
                 child: ListTile(
                   leading: const Icon(Icons.build_rounded, color: AppColors.warning),
                   title: Text(e.description, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
-                  subtitle: Text('${e.category} • ${e.vendor}'),
+                  subtitle: Text(
+                    '${e.expenseDate.day.toString().padLeft(2, '0')}/${e.expenseDate.month.toString().padLeft(2, '0')}/${e.expenseDate.year} • ${e.category}${e.vendor.isNotEmpty ? ' • ${e.vendor}' : ''}',
+                  ),
                   trailing: Text('₹${e.amount.toStringAsFixed(0)}',
                       style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
                 ),

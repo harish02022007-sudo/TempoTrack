@@ -727,11 +727,13 @@ class _DonutPainter extends CustomPainter {
 class ActivityHeatmapGrid extends StatelessWidget {
   final Map<DateTime, int> dailyCounts;
   final int days;
+  final ValueChanged<DateTime>? onDayTap;
 
   const ActivityHeatmapGrid({
     super.key,
     required this.dailyCounts,
     this.days = 28,
+    this.onDayTap,
   });
 
   @override
@@ -752,20 +754,24 @@ class ActivityHeatmapGrid extends StatelessWidget {
             : AnalyticsPalette.tripsBlue.withValues(alpha: 0.28 + intensity * 0.72);
         return Tooltip(
           message: '${day.day}/${day.month}: $count trip(s)',
-          child: Container(
-            width: 28,
-            height: 28,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: color,
-              borderRadius: BorderRadius.circular(7),
-            ),
-            child: Text(
-              '${day.day}',
-              style: TextStyle(
-                fontSize: 10,
-                fontWeight: FontWeight.w700,
-                color: intensity > 0.55 ? Colors.white : null,
+          child: InkWell(
+            onTap: onDayTap == null ? null : () => onDayTap!(day),
+            borderRadius: BorderRadius.circular(7),
+            child: Container(
+              width: 28,
+              height: 28,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: color,
+                borderRadius: BorderRadius.circular(7),
+              ),
+              child: Text(
+                '${day.day}',
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                  color: intensity > 0.55 ? Colors.white : null,
+                ),
               ),
             ),
           ),
