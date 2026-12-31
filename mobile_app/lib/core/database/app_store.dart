@@ -32,6 +32,21 @@ const List<String> kExpenseCategories = [
   'Other',
 ];
 
+String expenseCategoryLocalized(String category, bool isTamil) => !isTamil
+    ? category
+    : switch (category) {
+        'Vehicle Servicing' => 'வாகன சர்வீசிங்',
+        'Engine Oil' => 'இன்ஜின் ஆயில்',
+        'Tyre Replacement' => 'டயர் மாற்றம்',
+        'Repairs' => 'பழுது நீக்கம்',
+        'Spare Parts' => 'உதிரி பாகங்கள்',
+        'Insurance' => 'காப்பீடு',
+        'Permits & Tolls' => 'அனுமதி & சுங்கக் கட்டணம்',
+        'Washing' => 'வாகன கழுவல்',
+        'Other' => 'மற்றவை',
+        _ => category,
+      };
+
 const Set<String> kMaintenanceCategories = {
   'Vehicle Servicing',
   'Engine Oil',

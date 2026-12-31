@@ -105,7 +105,7 @@ def fetch_all_driver_records(
                    status, notes, version, updated_at, deleted_at
               FROM public.trips
              WHERE business_id = :bid
-             ORDER BY trip_date DESC
+             ORDER BY trip_date DESC, created_at DESC, trip_code DESC
             """,
             {"bid": biz_id},
         ),

@@ -6,6 +6,8 @@ import '../companies/companies_screen.dart';
 import '../feedback/feedback_screen.dart';
 import '../payments/payments_screen.dart';
 import '../reports/reports_screen.dart';
+import '../tutorial/tamil_video_guide_screen.dart';
+import '../tutorial/tutorial_screen.dart';
 import 'sync_center_screen.dart';
 
 class MoreScreen extends StatelessWidget {
@@ -109,6 +111,46 @@ class MoreScreen extends StatelessWidget {
                     trailing: const Icon(Icons.chevron_right_rounded),
                     onTap: () => Navigator.of(context).push(
                       MaterialPageRoute<void>(builder: (_) => const FeedbackScreen()),
+                    ),
+                  ),
+                  const Divider(height: 1),
+                  ListTile(
+                    leading: const Icon(Icons.ondemand_video_rounded, color: AppColors.danger),
+                    title: Text(
+                      s.isTamil ? 'தமிழ் வீடியோ வழிகாட்டி' : 'Watch Tamil Video Guide',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    subtitle: Text(
+                      s.isTamil
+                          ? 'முழு ஆப் விளக்கம் (ஆஃப்லைன் தமிழ் ஆடியோ வீடியோ)'
+                          : 'Offline full app tutorial video (Tamil audio)',
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const TamilVideoGuideScreen(),
+                      ),
+                    ),
+                  ),
+                  const Divider(height: 1),
+                  ListTile(
+                    leading: const Icon(Icons.play_circle_fill_rounded, color: AppColors.primaryBlue),
+                    title: Text(
+                      s.isTamil ? 'பயன்பாட்டு வழிகாட்டி' : 'App Guide & Tutorial',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    subtitle: Text(
+                      s.isTamil
+                          ? 'ஆப் பயன்படுத்தும் முழு விளக்கம் (தமிழ் / English)'
+                          : 'Complete step-by-step driver guide (14 chapters)',
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (ctx) => TutorialScreen(
+                          onComplete: () => Navigator.of(ctx).pop(),
+                        ),
+                      ),
                     ),
                   ),
                   const Divider(height: 1),

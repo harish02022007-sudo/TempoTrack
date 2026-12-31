@@ -156,7 +156,10 @@ class ExpensesScreen extends StatelessWidget {
                     labelText: isTamil ? 'செலவு வகை' : 'Category',
                   ),
                   items: kExpenseCategories
-                      .map((c) => DropdownMenuItem(value: c, child: Text(c)))
+                      .map((c) => DropdownMenuItem(
+                            value: c,
+                            child: Text(expenseCategoryLocalized(c, isTamil)),
+                          ))
                       .toList(),
                   onChanged: (v) {
                     if (v != null) setSheetState(() => category = v);
@@ -297,7 +300,7 @@ class ExpensesScreen extends StatelessWidget {
                   leading: const Icon(Icons.build_rounded, color: AppColors.warning),
                   title: Text(e.description, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
                   subtitle: Text(
-                    '${e.expenseDate.day.toString().padLeft(2, '0')}/${e.expenseDate.month.toString().padLeft(2, '0')}/${e.expenseDate.year} • ${e.category}${e.vendor.isNotEmpty ? ' • ${e.vendor}' : ''}',
+                    '${e.expenseDate.day.toString().padLeft(2, '0')}/${e.expenseDate.month.toString().padLeft(2, '0')}/${e.expenseDate.year} • ${expenseCategoryLocalized(e.category, s.isTamil)}${e.vendor.isNotEmpty ? ' • ${e.vendor}' : ''}',
                   ),
                   trailing: Text('₹${e.amount.toStringAsFixed(0)}',
                       style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),

@@ -85,7 +85,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                 children: AnalyticsDatePreset.values.map((p) {
                   final selected = _preset == p;
                   return ChoiceChip(
-                    label: Text(p.label),
+                    label: Text(_presetLabel(p, isTamil)),
                     selected: selected,
                     onSelected: (_) async {
                       Navigator.of(ctx).pop();
@@ -388,14 +388,14 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                     child: OutlinedButton.icon(
                       onPressed: () => _openDateFilterSheet(isTamil),
                       icon: const Icon(Icons.date_range_rounded, size: 17),
-                      label: Text(
-                        _preset == AnalyticsDatePreset.custom
-                            ? '${_formatDate(range.start)} – ${_formatDate(range.end)}'
-                            : _preset.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
-                      ),
+                    label: Text(
+                      _preset == AnalyticsDatePreset.custom
+                          ? '${_formatDate(range.start)} – ${_formatDate(range.end)}'
+                          : _presetLabel(_preset, isTamil),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                    ),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -456,17 +456,17 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
 
               // Global 8 KPI Cards (shown on Overview)
               if (_sectionIndex == 0) ...[
-                _buildKpiGrid(kpis, prevKpis),
+                _buildKpiGrid(kpis, prevKpis, isTamil),
                 const SizedBox(height: 16),
-                _buildOverviewAndPnl(engine, kpis),
+                _buildOverviewAndPnl(engine, kpis, isTamil),
               ] else if (_sectionIndex == 1) ...[
-                _buildMonthCompare(engine),
+                _buildMonthCompare(engine, isTamil),
               ] else if (_sectionIndex == 2) ...[
-                _buildCompanyAnalytics(engine, range),
+                _buildCompanyAnalytics(engine, range, isTamil),
               ] else if (_sectionIndex == 3) ...[
-                _buildExpenseAnalytics(store, engine, range, kpis),
+                _buildExpenseAnalytics(store, engine, range, kpis, isTamil),
               ] else if (_sectionIndex == 4) ...[
-                _buildPatternsAndVehicle(engine, range, kpis),
+                _buildPatternsAndVehicle(engine, range, kpis, isTamil),
               ] else ...[
                 _buildExportSection(engine, range, isTamil),
               ],
@@ -477,7 +477,22 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
     );
   }
 
-  Widget _buildKpiGrid(PeriodKpis kpis, PeriodKpis prev) {
+  String _presetLabel(AnalyticsDatePreset p, bool isTamil) => !isTamil
+      ? p.label
+      : switch (p) {
+          AnalyticsDatePreset.today => 'இன்று',
+          AnalyticsDatePreset.yesterday => 'நேற்று',
+          AnalyticsDatePreset.thisWeek => 'இந்த வாரம்',
+          AnalyticsDatePreset.lastWeek => 'கடந்த வாரம்',
+          AnalyticsDatePreset.thisMonth => 'இந்த மாதம்',
+          AnalyticsDatePreset.lastMonth => 'கடந்த மாதம்',
+          AnalyticsDatePreset.last3Months => 'கடந்த 3 மாதங்கள்',
+          AnalyticsDatePreset.last6Months => 'கடந்த 6 மாதங்கள்',
+          AnalyticsDatePreset.thisYear => 'இந்த ஆண்டு',
+          AnalyticsDatePreset.custom => 'விருப்பத் தேதி வரம்பு',
+        };
+
+  Widget _buildKpiGrid(PeriodKpis kpis, PeriodKpis prev, bool isTamil) {
     final tripPct = pctChange(prev.totalTrips.toDouble(), kpis.totalTrips.toDouble());
     final earnPct = pctChange(prev.totalEarnings, kpis.totalEarnings);
     final payPct = pctChange(prev.collectedPayments, kpis.collectedPayments);
@@ -495,34 +510,40 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
       childAspectRatio: 1.32,
       children: [
         KpiMetricCard(
-          title: 'Total Trips',
+          title: isTamil ? 'மொத்த பயணங்கள்' : 'Total Trips',
           value: '${kpis.totalTrips}',
           icon: Icons.local_shipping_rounded,
           color: AnalyticsPalette.tripsBlue,
           trendText: tripPct == null ? null : _formatTrend(tripPct),
           trendPositive: tripPct == null ? null : tripPct >= 0,
-          onTap: () => _showKpiBreakdown('Trips Breakdown', [
-            MapEntry('Completed', '${kpis.completedTrips}'),
-            MapEntry('Planned', '${kpis.plannedTrips}'),
-            MapEntry('In Progress', '${kpis.inProgressTrips}'),
-            MapEntry('Cancelled', '${kpis.cancelledTrips}'),
-          ]),
+          onTap: () => _showKpiBreakdown(
+            isTamil ? 'பயண விவரம்' : 'Trips Breakdown',
+            [
+              MapEntry(isTamil ? 'முடிந்தது' : 'Completed', '${kpis.completedTrips}'),
+              MapEntry(isTamil ? 'திட்டமிடப்பட்டது' : 'Planned', '${kpis.plannedTrips}'),
+              MapEntry(isTamil ? 'நடைபெறுகிறது' : 'In Progress', '${kpis.inProgressTrips}'),
+              MapEntry(isTamil ? 'ரத்து செய்யப்பட்டது' : 'Cancelled', '${kpis.cancelledTrips}'),
+            ],
+          ),
         ),
         KpiMetricCard(
-          title: 'Total Earnings',
+          title: isTamil ? 'மொத்த வருவாய்' : 'Total Earnings',
           value: formatInr(kpis.totalEarnings),
           icon: Icons.currency_rupee_rounded,
           color: AnalyticsPalette.earningsGreen,
           trendText: earnPct == null ? null : _formatTrend(earnPct),
           trendPositive: earnPct == null ? null : earnPct >= 0,
-          onTap: () => _showKpiBreakdown('Earnings Breakdown', [
-            MapEntry('Completed Trip Revenue', formatInr(kpis.totalEarnings)),
-            MapEntry('Revenue / km', formatInr(kpis.revenuePerKm, decimals: true)),
-            MapEntry('Avg / Trip', formatInr(kpis.avgEarningsPerTrip)),
-          ]),
+          onTap: () => _showKpiBreakdown(
+            isTamil ? 'வருவாய் விவரம்' : 'Earnings Breakdown',
+            [
+              MapEntry(isTamil ? 'முடிந்த பயண வருவாய்' : 'Completed Trip Revenue', formatInr(kpis.totalEarnings)),
+              MapEntry(isTamil ? 'வருவாய் / கி.மீ' : 'Revenue / km', formatInr(kpis.revenuePerKm, decimals: true)),
+              MapEntry(isTamil ? 'சராசரி / பயணம்' : 'Avg / Trip', formatInr(kpis.avgEarningsPerTrip)),
+            ],
+          ),
         ),
         KpiMetricCard(
-          title: 'Collected Payments',
+          title: isTamil ? 'பெற்ற கட்டணம்' : 'Collected Payments',
           value: formatInr(kpis.collectedPayments),
           icon: Icons.payments_rounded,
           color: AnalyticsPalette.paymentsTeal,
@@ -530,51 +551,61 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
           trendPositive: payPct == null ? null : payPct >= 0,
         ),
         KpiMetricCard(
-          title: 'Pending Payments',
+          title: isTamil ? 'நிலுவைக் கட்டணம்' : 'Pending Payments',
           value: formatInr(kpis.pendingPayments),
           icon: Icons.pending_actions_rounded,
           color: AnalyticsPalette.pendingOrange,
         ),
         KpiMetricCard(
-          title: 'Total Expenses',
+          title: isTamil ? 'மொத்த செலவுகள்' : 'Total Expenses',
           value: formatInr(kpis.totalExpenses),
           icon: Icons.receipt_long_rounded,
           color: AnalyticsPalette.expenseRed,
           trendText: expPct == null ? null : _formatTrend(expPct),
-          // Higher expense is NOT positive performance!
           trendPositive: expPct == null ? null : expPct <= 0,
-          onTap: () => _showKpiBreakdown('Expenses Breakdown', [
-            MapEntry('Diesel / Fuel', formatInr(kpis.dieselExpenses)),
-            MapEntry('Maintenance', formatInr(kpis.maintenanceExpenses)),
-            MapEntry('Other Expenses', formatInr(kpis.otherExpenses)),
-            MapEntry('Expense / km', formatInr(kpis.expensePerKm, decimals: true)),
-          ]),
+          onTap: () => _showKpiBreakdown(
+            isTamil ? 'செலவு விவரம்' : 'Expenses Breakdown',
+            [
+              MapEntry(isTamil ? 'டீசல் / எரிபொருள்' : 'Diesel / Fuel', formatInr(kpis.dieselExpenses)),
+              MapEntry(isTamil ? 'பராமரிப்பு' : 'Maintenance', formatInr(kpis.maintenanceExpenses)),
+              MapEntry(isTamil ? 'பிற செலவுகள்' : 'Other Expenses', formatInr(kpis.otherExpenses)),
+              MapEntry(isTamil ? 'செலவு / கி.மீ' : 'Expense / km', formatInr(kpis.expensePerKm, decimals: true)),
+            ],
+          ),
         ),
         KpiMetricCard(
-          title: kpis.netProfit < 0 ? 'Net Loss' : 'Net Profit',
+          title: kpis.netProfit < 0
+              ? (isTamil ? 'நிகர நஷ்டம்' : 'Net Loss')
+              : (isTamil ? 'நிகர லாபம்' : 'Net Profit'),
           value: formatInr(kpis.netProfit),
           icon: kpis.netProfit < 0 ? Icons.warning_amber_rounded : Icons.trending_up_rounded,
           color: kpis.netProfit < 0 ? AnalyticsPalette.expenseRed : AnalyticsPalette.profitPurple,
           trendText: profPct == null ? null : _formatTrend(profPct),
           trendPositive: profPct == null ? null : profPct >= 0,
-          onTap: () => _showKpiBreakdown('Profit & Loss Formula', [
-            MapEntry('Recognized Revenue', formatInr(kpis.totalEarnings)),
-            MapEntry('Total Expenses', formatInr(kpis.totalExpenses)),
-            MapEntry(kpis.netProfit < 0 ? 'Net Loss' : 'Net Profit', formatInr(kpis.netProfit)),
-            MapEntry('Profit / Trip', formatInr(kpis.avgProfitPerTrip)),
-            MapEntry('Profit / km', formatInr(kpis.profitPerKm, decimals: true)),
-          ]),
+          onTap: () => _showKpiBreakdown(
+            isTamil ? 'லாப & நஷ்டக் கணக்கு' : 'Profit & Loss Formula',
+            [
+              MapEntry(isTamil ? 'மொத்த வருவாய்' : 'Recognized Revenue', formatInr(kpis.totalEarnings)),
+              MapEntry(isTamil ? 'மொத்த செலவுகள்' : 'Total Expenses', formatInr(kpis.totalExpenses)),
+              MapEntry(
+                kpis.netProfit < 0 ? (isTamil ? 'நிகர நஷ்டம்' : 'Net Loss') : (isTamil ? 'நிகர லாபம்' : 'Net Profit'),
+                formatInr(kpis.netProfit),
+              ),
+              MapEntry(isTamil ? 'லாபம் / பயணம்' : 'Profit / Trip', formatInr(kpis.avgProfitPerTrip)),
+              MapEntry(isTamil ? 'லாபம் / கி.மீ' : 'Profit / km', formatInr(kpis.profitPerKm, decimals: true)),
+            ],
+          ),
         ),
         KpiMetricCard(
-          title: 'Total Kilometres',
-          value: '${kpis.totalKm.toStringAsFixed(0)} km',
+          title: isTamil ? 'மொத்த கிலோமீட்டர்' : 'Total Kilometres',
+          value: '${kpis.totalKm.toStringAsFixed(0)} ${isTamil ? 'கி.மீ' : 'km'}',
           icon: Icons.route_rounded,
           color: AnalyticsPalette.distanceCyan,
           trendText: kmPct == null ? null : _formatTrend(kmPct),
           trendPositive: kmPct == null ? null : kmPct >= 0,
         ),
         KpiMetricCard(
-          title: 'Avg / Trip',
+          title: isTamil ? 'சராசரி / பயணம்' : 'Avg / Trip',
           value: formatInr(kpis.avgEarningsPerTrip),
           icon: Icons.analytics_outlined,
           color: AnalyticsPalette.amber,
@@ -585,10 +616,14 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
     );
   }
 
-  Widget _buildOverviewAndPnl(DriverAnalyticsEngine engine, PeriodKpis kpis) {
+  Widget _buildOverviewAndPnl(DriverAnalyticsEngine engine, PeriodKpis kpis, bool isTamil) {
     final trend = engine.monthlyTrend(endMonth: YearMonth.fromDate(DateTime.now()), monthCount: 6);
     if (!kpis.hasAnyData && trend.every((t) => !t.kpis.hasAnyData)) {
-      return _emptyCard('No trips, payments, or expenses recorded yet. Add your first trip to unlock live analytics.');
+      return _emptyCard(
+        isTamil
+            ? 'இன்னும் பயணங்கள், கட்டணங்கள் அல்லது செலவுகள் இல்லை. முதல் பயணத்தைச் சேர்க்கவும்.'
+            : 'No trips, payments, or expenses recorded yet. Add your first trip to unlock live analytics.',
+      );
     }
 
     return Column(
@@ -599,12 +634,14 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Revenue vs Expenses (6 Months)',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                Text(
+                  isTamil ? 'வருவாய் vs செலவுகள் (6 மாதங்கள்)' : 'Revenue vs Expenses (6 Months)',
+                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                ),
                 const SizedBox(height: 12),
                 GroupedBarChart(
-                  labelA: 'Revenue',
-                  labelB: 'Expenses',
+                  labelA: isTamil ? 'வருவாய்' : 'Revenue',
+                  labelB: isTamil ? 'செலவுகள்' : 'Expenses',
                   colorA: AnalyticsPalette.earningsGreen,
                   colorB: AnalyticsPalette.expenseRed,
                   pairs: trend
@@ -628,8 +665,10 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Monthly Net Profit / Loss Trend',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                Text(
+                  isTamil ? 'மாதாந்திர நிகர லாப / நஷ்டப் போக்கு' : 'Monthly Net Profit / Loss Trend',
+                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                ),
                 const SizedBox(height: 12),
                 TrendLineChart(
                   color: AnalyticsPalette.profitPurple,
@@ -652,14 +691,16 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Unit Economics (Per Trip & Per km)',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                Text(
+                  isTamil ? 'அலகுப் பொருளாதாரம் (பயணம் & கி.மீ)' : 'Unit Economics (Per Trip & Per km)',
+                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                ),
                 const SizedBox(height: 10),
-                _metricRow('Revenue per km', formatInr(kpis.revenuePerKm, decimals: true)),
-                _metricRow('Expense per km', formatInr(kpis.expensePerKm, decimals: true)),
-                _metricRow('Profit per km', formatInr(kpis.profitPerKm, decimals: true),
+                _metricRow(isTamil ? 'வருவாய் / கி.மீ' : 'Revenue per km', formatInr(kpis.revenuePerKm, decimals: true)),
+                _metricRow(isTamil ? 'செலவு / கி.மீ' : 'Expense per km', formatInr(kpis.expensePerKm, decimals: true)),
+                _metricRow(isTamil ? 'லாபம் / கி.மீ' : 'Profit per km', formatInr(kpis.profitPerKm, decimals: true),
                     valueColor: kpis.profitPerKm < 0 ? AnalyticsPalette.expenseRed : AnalyticsPalette.earningsGreen),
-                _metricRow('Profit per completed trip', formatInr(kpis.avgProfitPerTrip),
+                _metricRow(isTamil ? 'முடிந்த பயணத்திற்கு லாபம்' : 'Profit per completed trip', formatInr(kpis.avgProfitPerTrip),
                     valueColor: kpis.avgProfitPerTrip < 0 ? AnalyticsPalette.expenseRed : AnalyticsPalette.profitPurple),
               ],
             ),
@@ -669,7 +710,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
     );
   }
 
-  Widget _buildMonthCompare(DriverAnalyticsEngine engine) {
+  Widget _buildMonthCompare(DriverAnalyticsEngine engine, bool isTamil) {
     final cmp = engine.compareMonths(_compareA, _compareB);
     final trend = engine.monthlyTrend(endMonth: _compareB, monthCount: 6);
 
@@ -707,16 +748,18 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Better Month: ${cmp.betterMonthLabel}',
-                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AnalyticsPalette.profitPurple)),
+                Text(
+                  '${isTamil ? 'சிறந்த மாதம்' : 'Better Month'}: ${cmp.betterMonthLabel}',
+                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AnalyticsPalette.profitPurple),
+                ),
                 const SizedBox(height: 10),
-                _compareRow('Total Trips', '${cmp.kpisA.totalTrips}', '${cmp.kpisB.totalTrips}', _formatTrend(cmp.tripPct)),
-                _compareRow('Earnings', formatInr(cmp.kpisA.totalEarnings), formatInr(cmp.kpisB.totalEarnings), _formatTrend(cmp.earningsPct)),
-                _compareRow('Collected', formatInr(cmp.kpisA.collectedPayments), formatInr(cmp.kpisB.collectedPayments), null),
-                _compareRow('Pending', formatInr(cmp.kpisA.pendingPayments), formatInr(cmp.kpisB.pendingPayments), null),
-                _compareRow('Expenses', formatInr(cmp.kpisA.totalExpenses), formatInr(cmp.kpisB.totalExpenses), _formatTrend(cmp.expensePct), isExpense: true),
-                _compareRow('Net Profit', formatInr(cmp.kpisA.netProfit), formatInr(cmp.kpisB.netProfit), _formatTrend(cmp.profitPct)),
-                _compareRow('Distance', '${cmp.kpisA.totalKm.toStringAsFixed(0)} km', '${cmp.kpisB.totalKm.toStringAsFixed(0)} km', _formatTrend(cmp.kmPct)),
+                _compareRow(isTamil ? 'மொத்த பயணங்கள்' : 'Total Trips', '${cmp.kpisA.totalTrips}', '${cmp.kpisB.totalTrips}', _formatTrend(cmp.tripPct)),
+                _compareRow(isTamil ? 'வருவாய்' : 'Earnings', formatInr(cmp.kpisA.totalEarnings), formatInr(cmp.kpisB.totalEarnings), _formatTrend(cmp.earningsPct)),
+                _compareRow(isTamil ? 'பெற்றது' : 'Collected', formatInr(cmp.kpisA.collectedPayments), formatInr(cmp.kpisB.collectedPayments), null),
+                _compareRow(isTamil ? 'நிலுவை' : 'Pending', formatInr(cmp.kpisA.pendingPayments), formatInr(cmp.kpisB.pendingPayments), null),
+                _compareRow(isTamil ? 'செலவுகள்' : 'Expenses', formatInr(cmp.kpisA.totalExpenses), formatInr(cmp.kpisB.totalExpenses), _formatTrend(cmp.expensePct), isExpense: true),
+                _compareRow(isTamil ? 'நிகர லாபம்' : 'Net Profit', formatInr(cmp.kpisA.netProfit), formatInr(cmp.kpisB.netProfit), _formatTrend(cmp.profitPct)),
+                _compareRow(isTamil ? 'தூரம்' : 'Distance', '${cmp.kpisA.totalKm.toStringAsFixed(0)} ${isTamil ? 'கி.மீ' : 'km'}', '${cmp.kpisB.totalKm.toStringAsFixed(0)} ${isTamil ? 'கி.மீ' : 'km'}', _formatTrend(cmp.kmPct)),
               ],
             ),
           ),
@@ -732,21 +775,21 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
               colorB: AnalyticsPalette.profitPurple,
               pairs: [
                 GroupedBarPair(
-                  label: 'Earnings',
+                  label: isTamil ? 'வருவாய்' : 'Earnings',
                   valueA: cmp.kpisA.totalEarnings,
                   valueB: cmp.kpisB.totalEarnings,
                   formattedA: formatInr(cmp.kpisA.totalEarnings),
                   formattedB: formatInr(cmp.kpisB.totalEarnings),
                 ),
                 GroupedBarPair(
-                  label: 'Expenses',
+                  label: isTamil ? 'செலவுகள்' : 'Expenses',
                   valueA: cmp.kpisA.totalExpenses,
                   valueB: cmp.kpisB.totalExpenses,
                   formattedA: formatInr(cmp.kpisA.totalExpenses),
                   formattedB: formatInr(cmp.kpisB.totalExpenses),
                 ),
                 GroupedBarPair(
-                  label: 'Profit',
+                  label: isTamil ? 'லாபம்' : 'Profit',
                   valueA: cmp.kpisA.netProfit,
                   valueB: cmp.kpisB.netProfit,
                   formattedA: formatInr(cmp.kpisA.netProfit),
@@ -763,8 +806,10 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Monthly Trip Count Trend',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                Text(
+                  isTamil ? 'மாதாந்திர பயண எண்ணிக்கைப் போக்கு' : 'Monthly Trip Count Trend',
+                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                ),
                 const SizedBox(height: 10),
                 TrendLineChart(
                   color: AnalyticsPalette.tripsBlue,
@@ -772,7 +817,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                       .map((p) => TrendPoint(
                             label: p.month.shortLabel,
                             value: p.kpis.totalTrips.toDouble(),
-                            formatted: '${p.kpis.totalTrips} trips',
+                            formatted: isTamil ? '${p.kpis.totalTrips} பயணம்' : '${p.kpis.totalTrips} trips',
                           ))
                       .toList(),
                 ),
@@ -784,7 +829,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
     );
   }
 
-  Widget _buildCompanyAnalytics(DriverAnalyticsEngine engine, DateRange range) {
+  Widget _buildCompanyAnalytics(DriverAnalyticsEngine engine, DateRange range, bool isTamil) {
     final companies = engine.companyMetrics(range, sortBy: _companySort);
     final months = List.generate(3, (i) => _compareB.addMonths(-(2 - i)));
     final matrix = engine.companyMonthMatrix(months);
@@ -792,7 +837,9 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
 
     if (companies.isEmpty) {
       return _emptyCard(
-        'No company-associated trips in this date range.\n(House-shifting & personal trips are excluded from company frequency counts.)',
+        isTamil
+            ? 'இந்த தேதி வரம்பில் நிறுவனப் பயணங்கள் எதுவும் இல்லை.\n(வீடு மாற்றம் மற்றும் தனிப்பட்ட பயணங்கள் விலக்கப்பட்டுள்ளன.)'
+            : 'No company-associated trips in this date range.\n(House-shifting & personal trips are excluded from company frequency counts.)',
       );
     }
 
@@ -802,10 +849,10 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
         Wrap(
           spacing: 8,
           children: [
-            _sortChip('Trips', CompanySortBy.tripCount),
-            _sortChip('Earnings', CompanySortBy.totalEarnings),
-            _sortChip('Avg/Trip', CompanySortBy.avgEarnings),
-            _sortChip('Distance', CompanySortBy.totalKm),
+            _sortChip(isTamil ? 'பயணங்கள்' : 'Trips', CompanySortBy.tripCount),
+            _sortChip(isTamil ? 'வருவாய்' : 'Earnings', CompanySortBy.totalEarnings),
+            _sortChip(isTamil ? 'சராசரி/பயணம்' : 'Avg/Trip', CompanySortBy.avgEarnings),
+            _sortChip(isTamil ? 'தூரம்' : 'Distance', CompanySortBy.totalKm),
           ],
         ),
         const SizedBox(height: 12),
@@ -815,12 +862,16 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Company Trip Frequency',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                Text(
+                  isTamil ? 'நிறுவன பயண எண்ணிக்கை' : 'Company Trip Frequency',
+                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                ),
                 const SizedBox(height: 6),
-                const Text(
-                  'Counts unique trip IDs only (house/personal trips excluded). Tap a company for details.',
-                  style: TextStyle(fontSize: 11, color: Colors.grey),
+                Text(
+                  isTamil
+                      ? 'தனிப்பட்ட பயணங்கள் விலக்கப்பட்டுள்ளன. விவரம் காண நிறுவனத்தைத் தட்டவும்.'
+                      : 'Counts unique trip IDs only (house/personal trips excluded). Tap a company for details.',
+                  style: const TextStyle(fontSize: 11, color: Colors.grey),
                 ),
                 const SizedBox(height: 10),
                 HorizontalBarChart(
@@ -830,7 +881,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                     return BarDatum(
                       label: '${c.displayName} (${c.tripSharePct.toStringAsFixed(0)}%)',
                       value: c.tripCount.toDouble(),
-                      valueLabel: '${c.tripCount} trip(s)',
+                      valueLabel: isTamil ? '${c.tripCount} பயணம்' : '${c.tripCount} trip(s)',
                       color: color,
                       onTap: () => Navigator.of(context).push(
                         MaterialPageRoute<void>(
@@ -851,11 +902,13 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Company Revenue Share',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                Text(
+                  isTamil ? 'நிறுவன வருவாய் பங்கு' : 'Company Revenue Share',
+                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                ),
                 const SizedBox(height: 12),
                 DonutChartView(
-                  centerLabel: 'Companies',
+                  centerLabel: isTamil ? 'நிறுவனங்கள்' : 'Companies',
                   centerValue: '${companies.length}',
                   slices: companies.take(5).toList().asMap().entries.map((entry) {
                     final c = entry.value;
@@ -878,15 +931,17 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Month-to-Month Company Matrix',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                Text(
+                  isTamil ? 'மாதாந்திர நிறுவன அட்டவணை' : 'Month-to-Month Company Matrix',
+                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                ),
                 const SizedBox(height: 10),
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: DataTable(
                     columnSpacing: 18,
                     columns: [
-                      const DataColumn(label: Text('Company', style: TextStyle(fontWeight: FontWeight.w800))),
+                      DataColumn(label: Text(isTamil ? 'நிறுவனம்' : 'Company', style: const TextStyle(fontWeight: FontWeight.w800))),
                       ...months.map((m) => DataColumn(
                             label: Text(m.shortLabel, style: const TextStyle(fontWeight: FontWeight.w800)),
                           )),
@@ -911,8 +966,10 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Factual Insights',
-                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                  Text(
+                    isTamil ? 'முக்கியத் தகவல்கள்' : 'Factual Insights',
+                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                  ),
                   const SizedBox(height: 8),
                   ...insights.map((line) => Padding(
                         padding: const EdgeInsets.only(bottom: 6),
@@ -939,11 +996,16 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
     DriverAnalyticsEngine engine,
     DateRange range,
     PeriodKpis kpis,
+    bool isTamil,
   ) {
     final cats = engine.expenseBreakdown(range);
     final trend = engine.monthlyTrend(endMonth: YearMonth.fromDate(DateTime.now()), monthCount: 6);
     if (cats.isEmpty) {
-      return _emptyCard('No diesel or expense records found for this date range.');
+      return _emptyCard(
+        isTamil
+            ? 'இந்த தேதி வரம்பில் டீசல் அல்லது செலவு பதிவுகள் இல்லை.'
+            : 'No diesel or expense records found for this date range.',
+      );
     }
 
     final ratio = kpis.totalEarnings <= 0 ? null : (kpis.totalExpenses / kpis.totalEarnings) * 100;
@@ -956,11 +1018,13 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Expense Category Breakdown',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                Text(
+                  isTamil ? 'செலவு வகைப் பங்கீடு' : 'Expense Category Breakdown',
+                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                ),
                 const SizedBox(height: 12),
                 DonutChartView(
-                  centerLabel: 'Total',
+                  centerLabel: isTamil ? 'மொத்தம்' : 'Total',
                   centerValue: formatInr(kpis.totalExpenses),
                   slices: cats.asMap().entries.map((entry) {
                     final m = entry.value;
@@ -974,8 +1038,16 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                   }).toList(),
                 ),
                 const SizedBox(height: 12),
-                _metricRow('Highest Category', '${cats.first.category} (${formatInr(cats.first.amount)})'),
-                _metricRow('Expense-to-Revenue Ratio', ratio == null ? 'Unavailable (₹0 revenue)' : '${ratio.toStringAsFixed(1)}%'),
+                _metricRow(
+                  isTamil ? 'அதிக செலவு வகை' : 'Highest Category',
+                  '${cats.first.category} (${formatInr(cats.first.amount)})',
+                ),
+                _metricRow(
+                  isTamil ? 'செலவு-வருவாய் விகிதம்' : 'Expense-to-Revenue Ratio',
+                  ratio == null
+                      ? (isTamil ? 'கணக்கிட இயலாது (₹0 வருவாய்)' : 'Unavailable (₹0 revenue)')
+                      : '${ratio.toStringAsFixed(1)}%',
+                ),
               ],
             ),
           ),
@@ -987,8 +1059,10 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Monthly Expense Trend',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                Text(
+                  isTamil ? 'மாதாந்திர செலவுப் போக்கு' : 'Monthly Expense Trend',
+                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                ),
                 const SizedBox(height: 12),
                 TrendLineChart(
                   color: AnalyticsPalette.expenseRed,
@@ -1012,9 +1086,12 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
     DriverAnalyticsEngine engine,
     DateRange range,
     PeriodKpis kpis,
+    bool isTamil,
   ) {
     final weekdays = engine.weekdayCounts(range);
-    const dayLabels = {1: 'Mon', 2: 'Tue', 3: 'Wed', 4: 'Thu', 5: 'Fri', 6: 'Sat', 7: 'Sun'};
+    final dayLabels = isTamil
+        ? const {1: 'திங்', 2: 'செவ்', 3: 'புத', 4: 'வியா', 5: 'வெள்', 6: 'சனி', 7: 'ஞாயி'}
+        : const {1: 'Mon', 2: 'Tue', 3: 'Wed', 4: 'Thu', 5: 'Fri', 6: 'Sat', 7: 'Sun'};
     final distances = engine.distanceBuckets(range);
     final daily = engine.dailyTripCounts(range);
     final pickupTypes = engine.locationTypeCounts(range, isPickup: true);
@@ -1028,14 +1105,25 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Vehicle Performance',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                Text(
+                  isTamil ? 'வாகன செயல்திறன்' : 'Vehicle Performance',
+                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                ),
                 const SizedBox(height: 8),
-                _metricRow('Total Kilometres', '${kpis.totalKm.toStringAsFixed(1)} km'),
-                _metricRow('Avg km / Completed Trip', kpis.completedTrips == 0 ? '—' : '${(kpis.totalKm / kpis.completedTrips).toStringAsFixed(1)} km'),
-                _metricRow('Diesel Purchased', '${kpis.totalLitres.toStringAsFixed(1)} L (${formatInr(kpis.dieselExpenses)})'),
-                _metricRow('Fuel Cost / km', kpis.fuelCostPerKm == null ? 'Unavailable' : formatInr(kpis.fuelCostPerKm!, decimals: true)),
-                _metricRow('Earnings / km', formatInr(kpis.revenuePerKm, decimals: true)),
+                _metricRow(isTamil ? 'மொத்த கிலோமீட்டர்' : 'Total Kilometres', '${kpis.totalKm.toStringAsFixed(1)} ${isTamil ? 'கி.மீ' : 'km'}'),
+                _metricRow(
+                  isTamil ? 'சராசரி கி.மீ / முடிந்த பயணம்' : 'Avg km / Completed Trip',
+                  kpis.completedTrips == 0 ? '—' : '${(kpis.totalKm / kpis.completedTrips).toStringAsFixed(1)} ${isTamil ? 'கி.மீ' : 'km'}',
+                ),
+                _metricRow(
+                  isTamil ? 'வாங்கிய டீசல்' : 'Diesel Purchased',
+                  '${kpis.totalLitres.toStringAsFixed(1)} ${isTamil ? 'லி' : 'L'} (${formatInr(kpis.dieselExpenses)})',
+                ),
+                _metricRow(
+                  isTamil ? 'எரிபொருள் செலவு / கி.மீ' : 'Fuel Cost / km',
+                  kpis.fuelCostPerKm == null ? (isTamil ? 'இல்லை' : 'Unavailable') : formatInr(kpis.fuelCostPerKm!, decimals: true),
+                ),
+                _metricRow(isTamil ? 'வருவாய் / கி.மீ' : 'Earnings / km', formatInr(kpis.revenuePerKm, decimals: true)),
               ],
             ),
           ),
@@ -1047,8 +1135,10 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Weekday Activity',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                Text(
+                  isTamil ? 'வார நாள் செயல்பாடு' : 'Weekday Activity',
+                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                ),
                 const SizedBox(height: 10),
                 HorizontalBarChart(
                   items: dayLabels.entries
@@ -1071,15 +1161,17 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Trip Distance Distribution',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                Text(
+                  isTamil ? 'பயண தூரப் பங்கீடு' : 'Trip Distance Distribution',
+                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                ),
                 const SizedBox(height: 10),
                 HorizontalBarChart(
                   items: distances.entries
                       .map((e) => BarDatum(
                             label: e.key,
                             value: e.value.toDouble(),
-                            valueLabel: '${e.value} trip(s)',
+                            valueLabel: isTamil ? '${e.value} பயணம்' : '${e.value} trip(s)',
                             color: AnalyticsPalette.distanceCyan,
                           ))
                       .toList(),
@@ -1095,12 +1187,16 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Pickup & Destination Types',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                Text(
+                  isTamil ? 'ஏற்றுமிடம் & இறக்குமிடம் வகைகள்' : 'Pickup & Destination Types',
+                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                ),
                 const SizedBox(height: 8),
                 ...LocationType.values.map((t) => _metricRow(
-                      t.label,
-                      'Pickup: ${pickupTypes[t] ?? 0} • Drop: ${destTypes[t] ?? 0}',
+                      t.labelLocalized(isTamil),
+                      isTamil
+                          ? 'ஏற்றம்: ${pickupTypes[t] ?? 0} • இறக்கம்: ${destTypes[t] ?? 0}'
+                          : 'Pickup: ${pickupTypes[t] ?? 0} • Drop: ${destTypes[t] ?? 0}',
                     )),
               ],
             ),
@@ -1113,8 +1209,10 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('28-Day Activity Heatmap',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                Text(
+                  isTamil ? '28 நாள் செயல்பாட்டு வரைபடம்' : '28-Day Activity Heatmap',
+                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                ),
                 const SizedBox(height: 10),
                 ActivityHeatmapGrid(dailyCounts: daily),
               ],

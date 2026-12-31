@@ -178,7 +178,13 @@ class _TripsScreenState extends State<TripsScreen> {
               t.pickupAddress.toLowerCase().contains(q) ||
               t.destinationAddress.toLowerCase().contains(q) ||
               t.items.any((i) => i.itemName.toLowerCase().contains(q));
-        }).toList();
+        }).toList()
+          ..sort((a, b) {
+            final cmpDate = DateTime(b.tripDate.year, b.tripDate.month, b.tripDate.day)
+                .compareTo(DateTime(a.tripDate.year, a.tripDate.month, a.tripDate.day));
+            if (cmpDate != 0) return cmpDate;
+            return b.tripCode.compareTo(a.tripCode);
+          });
 
         return Scaffold(
           appBar: AppBar(title: Text('${s.navTrips} (${list.length})')),

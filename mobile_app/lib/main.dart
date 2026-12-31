@@ -16,9 +16,11 @@ import 'features/authentication/welcome_screen.dart';
 import 'features/authentication/login_screen.dart';
 import 'features/authentication/splash_screen.dart';
 import 'features/dashboard/main_shell.dart';
+import 'features/tutorial/tutorial_screen.dart';
 
 const String _kActiveAccountKey = 'tempotrack_active_account';
 const String _kStorePrefix = 'tempotrack_store_';
+const String _kTutorialPrefix = 'tempotrack_tutorial_done_';
 const String _kLocaleKey = 'tempotrack_locale';
 const String _kDarkModeKey = 'tempotrack_dark_mode';
 
@@ -52,6 +54,7 @@ class _TempoTrackAppState extends State<TempoTrackApp> {
   bool _isDark = false;
   bool _showWelcome = true;
   bool _isLoggedIn = false;
+  bool _showFirstTimeTutorial = false;
 
   @override
   void initState() {
@@ -67,6 +70,18 @@ class _TempoTrackAppState extends State<TempoTrackApp> {
   }
 
   String _storeKeyFor(String account) => '$_kStorePrefix${account.trim().toLowerCase()}';
+  String _tutorialKeyFor(String account) => '$_kTutorialPrefix${account.trim().toLowerCase()}';
+
+  Future<void> _completeFirstTimeTutorial() async {
+    final account = _activeAccount;
+    if (account != null) {
+      _prefs ??= await SharedPreferences.getInstance();
+      await _prefs?.setBool(_tutorialKeyFor(account), true);
+    }
+    if (mounted) {
+      setState(() => _showFirstTimeTutorial = false);
+    }
+  }
 
   Future<void> _restoreSession() async {
     try {
@@ -230,11 +245,13 @@ class _TempoTrackAppState extends State<TempoTrackApp> {
     _activeAccount = normalized;
     _hydrateStoreFor(normalized);
     await _prefs?.setString(_kActiveAccountKey, normalized);
+    final seenTutorial = _prefs?.getBool(_tutorialKeyFor(normalized)) ?? false;
     await _syncAndPullFromPostgres();
     if (mounted) {
       setState(() {
         _showWelcome = false;
         _isLoggedIn = true;
+        _showFirstTimeTutorial = !seenTutorial;
       });
     }
   }
@@ -302,6 +319,12 @@ class _TempoTrackAppState extends State<TempoTrackApp> {
       home = LoginScreen(
         key: const ValueKey('login'),
         onLoginSuccess: _handleLogin,
+      );
+    } else if (_showFirstTimeTutorial) {
+      home = TutorialScreen(
+        key: const ValueKey('tutorial'),
+        isFirstLogin: true,
+        onComplete: _completeFirstTimeTutorial,
       );
     } else {
       home = MainShell(

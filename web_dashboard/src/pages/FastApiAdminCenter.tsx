@@ -144,6 +144,7 @@ export const FastApiAdminCenter: React.FC = () => {
   const [pendingUser, setPendingUser] = useState<{ id: string; name: string; nextActive: boolean } | null>(null);
   const [selectedDriverId, setSelectedDriverId] = useState<string | null>(null);
   const [profileRefreshTick, setProfileRefreshTick] = useState(0);
+  const [trendMode, setTrendMode] = useState<'auto' | 'daily' | 'monthly'>('auto');
   const [reason, setReason] = useState('');
   const [updating, setUpdating] = useState(false);
 
@@ -227,7 +228,7 @@ export const FastApiAdminCenter: React.FC = () => {
   );
 
   const monthlyTrendData = useMemo(() => {
-    const map = new Map<string, { month: string; revenue: number; collected: number; expenses: number }>();
+    const map = new Map<string, { label: string; revenue: number; collected: number; expenses: number }>();
     const ensure = (iso: string) => {
       const key = (iso || '').slice(0, 7);
       if (!key) return null;
@@ -235,9 +236,9 @@ export const FastApiAdminCenter: React.FC = () => {
         const [y, m] = key.split('-');
         const label = new Date(Number(y), Number(m) - 1, 1).toLocaleString('en-IN', {
           month: 'short',
-          year: '2-digit',
+          year: 'numeric',
         });
-        map.set(key, { month: label, revenue: 0, collected: 0, expenses: 0 });
+        map.set(key, { label, revenue: 0, collected: 0, expenses: 0 });
       }
       return map.get(key)!;
     };
@@ -264,6 +265,49 @@ export const FastApiAdminCenter: React.FC = () => {
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([, val]) => val);
   }, [data]);
+
+  const dailyTrendData = useMemo(() => {
+    const map = new Map<string, { label: string; revenue: number; collected: number; expenses: number }>();
+    const ensure = (iso: string) => {
+      const key = (iso || '').slice(0, 10);
+      if (!key) return null;
+      if (!map.has(key)) {
+        const [y, m, d] = key.split('-');
+        const label = new Date(Number(y), Number(m) - 1, Number(d)).toLocaleString('en-IN', {
+          day: '2-digit',
+          month: 'short',
+        });
+        map.set(key, { label, revenue: 0, collected: 0, expenses: 0 });
+      }
+      return map.get(key)!;
+    };
+
+    for (const t of data?.trips ?? []) {
+      if (t.status === 'Cancelled') continue;
+      const bucket = ensure(t.trip_date);
+      if (bucket) bucket.revenue += num(t.total_revenue);
+    }
+    for (const p of data?.payments ?? []) {
+      const bucket = ensure(p.payment_date);
+      if (bucket) bucket.collected += num(p.amount);
+    }
+    for (const f of data?.fuel_records ?? []) {
+      const bucket = ensure(f.purchase_date);
+      if (bucket) bucket.expenses += num(f.total_amount);
+    }
+    for (const e of data?.expenses ?? []) {
+      const bucket = ensure(e.expense_date);
+      if (bucket) bucket.expenses += num(e.amount);
+    }
+
+    return Array.from(map.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([, val]) => val);
+  }, [data]);
+
+  const activeTrendView: 'daily' | 'monthly' =
+    trendMode === 'auto' ? (monthlyTrendData.length <= 1 ? 'daily' : 'monthly') : trendMode;
+  const activeTrendData = activeTrendView === 'daily' ? dailyTrendData : monthlyTrendData;
 
   const driverLeaderboard = useMemo(
     () =>
@@ -496,25 +540,46 @@ export const FastApiAdminCenter: React.FC = () => {
           {/* Row 1 Charts: Monthly Financial Trend + Trip Status Donut */}
           <div className="grid gap-5 lg:grid-cols-3">
             <div className="tt-card-interactive rounded-3xl border border-slate-200 bg-white p-5 shadow-soft dark:border-navy-border dark:bg-navy-surface lg:col-span-2">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h3 className="text-sm font-bold text-ink-primary dark:text-white">
-                    Monthly Revenue, Collections & Expenses
+                    {activeTrendView === 'daily' ? 'Daily' : 'Monthly'} Revenue, Collections & Expenses
                   </h3>
                   <p className="text-xs text-ink-secondary dark:text-slate-400">
-                    Interactive live trend from PostgreSQL records
+                    Interactive live trend from PostgreSQL records ({activeTrendData.length} {activeTrendView === 'daily' ? 'day(s)' : 'month(s)'})
                   </p>
                 </div>
-                <span className="rounded-full bg-blue-50 px-2.5 py-1 text-[10px] font-bold text-blue-700 dark:bg-blue-500/15 dark:text-blue-300">
-                  Area Chart
-                </span>
+                <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5 text-[11px] font-bold dark:border-slate-700 dark:bg-navy-deep">
+                  <button
+                    type="button"
+                    onClick={() => setTrendMode('daily')}
+                    className={`rounded-lg px-2.5 py-1 transition ${
+                      activeTrendView === 'daily'
+                        ? 'bg-brand-blue text-white'
+                        : 'text-ink-secondary hover:text-ink-primary dark:text-slate-300'
+                    }`}
+                  >
+                    Daily
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTrendMode('monthly')}
+                    className={`rounded-lg px-2.5 py-1 transition ${
+                      activeTrendView === 'monthly'
+                        ? 'bg-brand-blue text-white'
+                        : 'text-ink-secondary hover:text-ink-primary dark:text-slate-300'
+                    }`}
+                  >
+                    Monthly
+                  </button>
+                </div>
               </div>
               <div className="mt-4 h-64">
-                {monthlyTrendData.length === 0 ? (
+                {activeTrendData.length === 0 ? (
                   <EmptyState title="No trend data yet" description="Trips, payments, and expenses will appear here automatically." />
                 ) : (
                   <ResponsiveContainer width="100%" height="100%">
-                    <AreaChart data={monthlyTrendData}>
+                    <AreaChart data={activeTrendData}>
                       <defs>
                         <linearGradient id="revGrad" x1="0" y1="0" x2="0" y2="1">
                           <stop offset="5%" stopColor="#10B981" stopOpacity={0.45} />
@@ -530,7 +595,7 @@ export const FastApiAdminCenter: React.FC = () => {
                         </linearGradient>
                       </defs>
                       <CartesianGrid strokeDasharray="3 3" stroke={isDark ? '#1E2D45' : '#E2E8F0'} />
-                      <XAxis dataKey="month" tick={{ fill: isDark ? '#CBD5E1' : '#475569', fontSize: 11 }} />
+                      <XAxis dataKey="label" tick={{ fill: isDark ? '#CBD5E1' : '#475569', fontSize: 11 }} />
                       <YAxis tick={{ fill: isDark ? '#CBD5E1' : '#475569', fontSize: 11 }} />
                       <Tooltip
                         formatter={(value: number) => formatINR(value)}

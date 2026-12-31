@@ -290,14 +290,15 @@ class _HomeScreenState extends State<HomeScreen> {
                           onTap: widget.onAddTrip,
                           borderRadius: BorderRadius.circular(18),
                           child: Padding(
-                            padding: const EdgeInsets.all(16),
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                             child: Column(
+                              mainAxisSize: MainAxisSize.min,
                               crossAxisAlignment: CrossAxisAlignment.start,
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                const Icon(Icons.add_circle_rounded, color: AppColors.tealAccent, size: 26),
-                                const SizedBox(height: 10),
-                                Text(s.navAddTrip, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                                const Icon(Icons.add_circle_rounded, color: AppColors.tealAccent, size: 24),
+                                const SizedBox(height: 6),
+                                Text(s.navAddTrip, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5)),
                                 const SizedBox(height: 2),
                                 Text(
                                   s.isTamil ? 'புதிய பதிவு' : 'Quick entry',
@@ -388,20 +389,27 @@ class _MiniStatCard extends StatelessWidget {
     return Card(
       margin: EdgeInsets.zero,
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(icon, color: color, size: 24),
-            const SizedBox(height: 10),
-            Text(value, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+            Icon(icon, color: color, size: 22),
+            const SizedBox(height: 6),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(value, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+            ),
             const SizedBox(height: 2),
-            Text(
-              label,
-              style: const TextStyle(fontSize: 12, color: AppColors.secondaryText),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
+            Flexible(
+              child: Text(
+                label,
+                style: const TextStyle(fontSize: 12, color: AppColors.secondaryText),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
           ],
         ),

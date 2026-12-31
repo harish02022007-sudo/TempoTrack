@@ -114,6 +114,85 @@ class _AddTripScreenState extends State<AddTripScreen> {
     return '$hour:$min $suffix';
   }
 
+  InputDecoration _fieldDecoration({
+    required String label,
+    IconData? icon,
+    String? hint,
+  }) =>
+      InputDecoration(
+        labelText: label,
+        hintText: hint,
+        prefixIcon: icon != null ? Icon(icon, size: 19) : null,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+      );
+
+  Widget _sectionHeader({
+    required String step,
+    required String title,
+    required String subtitle,
+    required IconData icon,
+    required Color color,
+    Widget? trailing,
+  }) {
+    return Row(
+      children: [
+        Container(
+          width: 38,
+          height: 38,
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.14),
+            borderRadius: BorderRadius.circular(11),
+          ),
+          child: Icon(icon, color: color, size: 20),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '$step  •  $title',
+                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 1),
+              Text(
+                subtitle,
+                style: const TextStyle(fontSize: 11.5, color: AppColors.secondaryText),
+              ),
+            ],
+          ),
+        ),
+        if (trailing != null) trailing,
+      ],
+    );
+  }
+
+  Widget _sectionCard({required Widget child}) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Card(
+      elevation: 0,
+      margin: EdgeInsets.zero,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(
+          color: isDark ? Colors.white12 : const Color(0xFFE2E8F0),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: child,
+      ),
+    );
+  }
+
+  IconData _locationIcon(LocationType t) => switch (t) {
+        LocationType.company => Icons.factory_rounded,
+        LocationType.house => Icons.home_rounded,
+        LocationType.shop => Icons.storefront_rounded,
+        LocationType.warehouse => Icons.warehouse_rounded,
+      };
+
   void _applySavedCustomer({required bool isPickup, required CustomerRecord c}) {
     setState(() {
       if (isPickup) {
@@ -168,10 +247,12 @@ class _AddTripScreenState extends State<AddTripScreen> {
       if (name.isEmpty || qty <= 0) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
+            backgroundColor: AppColors.warning,
             content: Text(
               s.isTamil
                   ? 'ஒவ்வொரு சரக்கிற்கும் பெயர் மற்றும் அளவு (>0) உள்ளிடவும்.'
                   : 'Enter a name and quantity (> 0) for each goods item.',
+              style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.w600),
             ),
           ),
         );
@@ -284,7 +365,11 @@ class _AddTripScreenState extends State<AddTripScreen> {
   }
 
   Widget _buildLocationCard({
+    required String step,
     required String title,
+    required String subtitle,
+    required Color accentColor,
+    required IconData headerIcon,
     required bool isPickup,
     required LocationType selectedType,
     required ValueChanged<LocationType> onTypeChanged,
@@ -299,6 +384,7 @@ class _AddTripScreenState extends State<AddTripScreen> {
     required ValueChanged<bool> onSaveToDirChanged,
     required bool isTamil,
   }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final validKey = selectedSavedKey != null &&
             ((selectedSavedKey.startsWith('company:') &&
                     companies.any((c) => 'company:${c.id}' == selectedSavedKey)) ||
@@ -307,145 +393,204 @@ class _AddTripScreenState extends State<AddTripScreen> {
         ? selectedSavedKey
         : null;
 
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 6,
-              children: LocationType.values
-                  .map(
-                    (type) => ChoiceChip(
-                      label: Text(type.labelLocalized(isTamil), style: const TextStyle(fontSize: 12)),
-                      selected: selectedType == type,
-                      onSelected: (_) => onTypeChanged(type),
+    return _sectionCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _sectionHeader(
+            step: step,
+            title: title,
+            subtitle: subtitle,
+            icon: headerIcon,
+            color: accentColor,
+          ),
+          const SizedBox(height: 16),
+
+          Text(
+            isTamil ? 'இடத்தின் வகை' : 'Location Type',
+            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.secondaryText),
+          ),
+          const SizedBox(height: 8),
+
+          // Clean aligned 2x2 Location Type Grid
+          GridView.count(
+            crossAxisCount: 2,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            mainAxisSpacing: 8,
+            crossAxisSpacing: 8,
+            childAspectRatio: 3.1,
+            children: LocationType.values.map((type) {
+              final selected = selectedType == type;
+              return InkWell(
+                borderRadius: BorderRadius.circular(11),
+                onTap: () => onTypeChanged(type),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 160),
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(11),
+                    color: selected
+                        ? accentColor.withValues(alpha: isDark ? 0.25 : 0.14)
+                        : (isDark ? Colors.white.withValues(alpha: 0.04) : const Color(0xFFF8FAFC)),
+                    border: Border.all(
+                      color: selected ? accentColor : (isDark ? Colors.white12 : const Color(0xFFE2E8F0)),
+                      width: selected ? 1.5 : 1,
                     ),
-                  )
-                  .toList(),
-            ),
-            if (companies.isNotEmpty || customers.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              DropdownButtonFormField<String?>(
-                key: ValueKey('saved_${isPickup ? 'pickup' : 'dest'}_${validKey ?? 'none'}'),
-                initialValue: validKey,
-                isExpanded: true,
-                decoration: InputDecoration(
-                  labelText: isTamil
-                      ? 'சேமித்த நிறுவனம் / வாடிக்கையாளர்'
-                      : 'Saved Company / Customer (optional)',
-                  prefixIcon: const Icon(Icons.business_rounded, size: 18),
-                  isDense: true,
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        _locationIcon(type),
+                        size: 16,
+                        color: selected ? accentColor : AppColors.secondaryText,
+                      ),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          type.labelLocalized(isTamil),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                            color: selected
+                                ? (isDark ? Colors.white : const Color(0xFF0F172A))
+                                : AppColors.secondaryText,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-                items: [
-                  DropdownMenuItem<String?>(
-                    value: null,
-                    child: Text(isTamil ? 'புதிய / ஒருமுறை முகவரி' : 'One-Time Location'),
-                  ),
-                  ...companies.map(
-                    (co) => DropdownMenuItem<String?>(
-                      value: 'company:${co.id}',
-                      child: Text(
-                        '${co.name}${co.location.isNotEmpty ? ' • ${co.location}' : ''}',
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ),
-                  ...customers.map(
-                    (cu) => DropdownMenuItem<String?>(
-                      value: 'customer:${cu.id}',
-                      child: Text(
-                        '${cu.customerName} (${isTamil ? 'வாடிக்கையாளர்' : 'Customer'})',
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ),
-                ],
-                onChanged: (key) {
-                  if (key == null) {
-                    setState(() {
-                      if (isPickup) {
-                        _pickupCustomerId = null;
-                        _pickupSavedKey = null;
-                      } else {
-                        _destCustomerId = null;
-                        _destSavedKey = null;
-                      }
-                    });
-                  } else if (key.startsWith('company:')) {
-                    final cid = key.substring('company:'.length);
-                    final found = companies.firstWhere((c) => c.id == cid);
-                    _applySavedCompany(isPickup: isPickup, c: found);
-                  } else if (key.startsWith('customer:')) {
-                    final cid = key.substring('customer:'.length);
-                    final found = customers.firstWhere((c) => c.id == cid);
-                    _applySavedCustomer(isPickup: isPickup, c: found);
-                  }
-                },
+              );
+            }).toList(),
+          ),
+
+          if (companies.isNotEmpty || customers.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            DropdownButtonFormField<String?>(
+              key: ValueKey('saved_${isPickup ? 'pickup' : 'dest'}_${validKey ?? 'none'}'),
+              initialValue: validKey,
+              isExpanded: true,
+              decoration: _fieldDecoration(
+                label: isTamil
+                    ? 'சேமித்த நிறுவனம் / வாடிக்கையாளர்'
+                    : 'Saved Company / Customer (optional)',
+                icon: Icons.business_rounded,
               ),
-            ],
-            const SizedBox(height: 10),
-            TextFormField(
-              controller: nameCtrl,
-              decoration: InputDecoration(
-                labelText: isTamil ? 'இடத்தின் பெயர் *' : 'Location Name *',
-                isDense: true,
-              ),
-              validator: (v) => (v ?? '').trim().isEmpty ? (isTamil ? 'தேவை' : 'Required') : null,
-            ),
-            const SizedBox(height: 10),
-            TextFormField(
-              controller: addressCtrl,
-              decoration: InputDecoration(
-                labelText: isTamil ? 'முழு முகவரி *' : 'Full Address *',
-                isDense: true,
-              ),
-              validator: (v) => (v ?? '').trim().isEmpty ? (isTamil ? 'தேவை' : 'Required') : null,
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: contactCtrl,
-                    decoration: InputDecoration(
-                      labelText: isTamil ? 'தொடர்பு நபர்' : 'Contact Person',
-                      isDense: true,
+              items: [
+                DropdownMenuItem<String?>(
+                  value: null,
+                  child: Text(isTamil ? 'புதிய / ஒருமுறை முகவரி' : 'One-Time Location'),
+                ),
+                ...companies.map(
+                  (co) => DropdownMenuItem<String?>(
+                    value: 'company:${co.id}',
+                    child: Text(
+                      '${co.name}${co.location.isNotEmpty ? ' • ${co.location}' : ''}',
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: TextField(
-                    controller: phoneCtrl,
-                    keyboardType: TextInputType.phone,
-                    decoration: InputDecoration(
-                      labelText: isTamil ? 'தொலைபேசி' : 'Phone',
-                      isDense: true,
+                ...customers.map(
+                  (cu) => DropdownMenuItem<String?>(
+                    value: 'customer:${cu.id}',
+                    child: Text(
+                      '${cu.customerName} (${isTamil ? 'வாடிக்கையாளர்' : 'Customer'})',
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
                 ),
               ],
+              onChanged: (key) {
+                if (key == null) {
+                  setState(() {
+                    if (isPickup) {
+                      _pickupCustomerId = null;
+                      _pickupSavedKey = null;
+                    } else {
+                      _destCustomerId = null;
+                      _destSavedKey = null;
+                    }
+                  });
+                } else if (key.startsWith('company:')) {
+                  final cid = key.substring('company:'.length);
+                  final found = companies.firstWhere((c) => c.id == cid);
+                  _applySavedCompany(isPickup: isPickup, c: found);
+                } else if (key.startsWith('customer:')) {
+                  final cid = key.substring('customer:'.length);
+                  final found = customers.firstWhere((c) => c.id == cid);
+                  _applySavedCustomer(isPickup: isPickup, c: found);
+                }
+              },
             ),
-            if (validKey == null) ...[
-              const SizedBox(height: 6),
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                dense: true,
-                title: Text(
-                  isTamil ? 'இவரை வாடிக்கையாளர்களில் சேமி' : 'Save customer for future trips',
-                  style: const TextStyle(fontSize: 12),
+          ],
+
+          const SizedBox(height: 14),
+          TextFormField(
+            controller: nameCtrl,
+            decoration: _fieldDecoration(
+              label: isTamil ? 'இடத்தின் பெயர் *' : 'Location Name *',
+              icon: Icons.place_outlined,
+              hint: isTamil ? 'எ.கா: ABC தொழிற்சாலை' : 'e.g. ABC Industries',
+            ),
+            validator: (v) => (v ?? '').trim().isEmpty ? (isTamil ? 'தேவை' : 'Required') : null,
+          ),
+
+          const SizedBox(height: 14),
+          TextFormField(
+            controller: addressCtrl,
+            decoration: _fieldDecoration(
+              label: isTamil ? 'முழு முகவரி *' : 'Full Address *',
+              icon: Icons.map_outlined,
+              hint: isTamil ? 'தெரு, நகரம், அஞ்சல் குறியீடு' : 'Area, city, landmark',
+            ),
+            validator: (v) => (v ?? '').trim().isEmpty ? (isTamil ? 'தேவை' : 'Required') : null,
+          ),
+
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: contactCtrl,
+                  decoration: _fieldDecoration(
+                    label: isTamil ? 'தொடர்பு நபர்' : 'Contact Person',
+                    icon: Icons.person_outline_rounded,
+                  ),
                 ),
-                value: saveToDir,
-                onChanged: (v) => onSaveToDirChanged(v ?? false),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: TextField(
+                  controller: phoneCtrl,
+                  keyboardType: TextInputType.phone,
+                  decoration: _fieldDecoration(
+                    label: isTamil ? 'தொலைபேசி' : 'Phone',
+                    icon: Icons.phone_outlined,
+                  ),
+                ),
               ),
             ],
+          ),
+
+          if (validKey == null) ...[
+            const SizedBox(height: 8),
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              controlAffinity: ListTileControlAffinity.leading,
+              title: Text(
+                isTamil ? 'இவரை வாடிக்கையாளர்களில் சேமி' : 'Save customer for future trips',
+                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+              ),
+              value: saveToDir,
+              onChanged: (v) => onSaveToDirChanged(v ?? false),
+            ),
           ],
-        ),
+        ],
       ),
     );
   }
@@ -455,65 +600,102 @@ class _AddTripScreenState extends State<AddTripScreen> {
     final scope = AppStringsScope.of(context);
     final s = scope.strings;
     final store = scope.store;
+    final isTamil = s.isTamil;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return AnimatedBuilder(
       animation: store,
       builder: (context, _) => Scaffold(
-        appBar: AppBar(title: Text(s.navAddTrip)),
+        appBar: AppBar(
+          title: Text(s.navAddTrip, style: const TextStyle(fontWeight: FontWeight.w800)),
+          actions: [
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: Icon(
+                store.isOnline ? Icons.cloud_done_outlined : Icons.cloud_off_rounded,
+                size: 20,
+                color: store.isOnline ? AppColors.tealAccent : AppColors.warning,
+              ),
+            ),
+          ],
+        ),
         body: Form(
           key: _formKey,
           child: ListView(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 32),
             children: [
-              // Section 1: Trip Info
-              InkWell(
-                onTap: _pickDate,
-                borderRadius: BorderRadius.circular(14),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                  decoration: BoxDecoration(
-                    color: AppColors.cyanAccent.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: AppColors.cyanAccent.withValues(alpha: 0.35)),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.today_rounded, size: 18, color: AppColors.cyanAccent),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          '${s.isTamil ? 'தேதி' : 'Trip Date'}: ${_formatDate(_tripDate)}',
-                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+              // STEP 1: Trip Info
+              _sectionCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _sectionHeader(
+                      step: '1',
+                      title: isTamil ? 'பயண விவரம்' : 'Trip Info',
+                      subtitle: isTamil ? 'தேதி மற்றும் பயண வகையைத் தேர்ந்தெடுக்கவும்' : 'Select date and transport type',
+                      icon: Icons.event_note_rounded,
+                      color: AppColors.primaryBlue,
+                    ),
+                    const SizedBox(height: 16),
+                    InkWell(
+                      onTap: _pickDate,
+                      borderRadius: BorderRadius.circular(12),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                        decoration: BoxDecoration(
+                          color: AppColors.cyanAccent.withValues(alpha: isDark ? 0.14 : 0.1),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: AppColors.cyanAccent.withValues(alpha: 0.45)),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.today_rounded, size: 20, color: AppColors.cyanAccent),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                '${isTamil ? 'பயண தேதி' : 'Trip Date'}: ${_formatDate(_tripDate)}',
+                                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+                              ),
+                            ),
+                            Text(
+                              isTamil ? 'மாற்று' : 'Change',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.primaryBlue,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      Icon(
-                        store.isOnline ? Icons.cloud_done_outlined : Icons.cloud_off_rounded,
-                        size: 18,
-                        color: store.isOnline ? AppColors.tealAccent : AppColors.warning,
+                    ),
+                    const SizedBox(height: 14),
+                    DropdownButtonFormField<TripCategory>(
+                      initialValue: _category,
+                      isExpanded: true,
+                      decoration: _fieldDecoration(
+                        label: isTamil ? 'பயண வகை' : 'Trip Category',
+                        icon: Icons.category_outlined,
                       ),
-                    ],
-                  ),
+                      items: TripCategory.values
+                          .map((c) => DropdownMenuItem(value: c, child: Text(c.labelLocalized(isTamil))))
+                          .toList(),
+                      onChanged: (v) {
+                        if (v != null) setState(() => _category = v);
+                      },
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 12),
-              DropdownButtonFormField<TripCategory>(
-                initialValue: _category,
-                decoration: InputDecoration(
-                  labelText: s.isTamil ? 'பயண வகை' : 'Trip Category',
-                  prefixIcon: const Icon(Icons.category_outlined),
-                ),
-                items: TripCategory.values
-                    .map((c) => DropdownMenuItem(value: c, child: Text(c.labelLocalized(s.isTamil))))
-                    .toList(),
-                onChanged: (v) {
-                  if (v != null) setState(() => _category = v);
-                },
-              ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 16),
 
-              // Section 2: Pickup
+              // STEP 2: Pickup
               _buildLocationCard(
-                title: s.isTamil ? 'பிக்கப் விவரம்' : 'Pickup Details',
+                step: '2',
+                title: isTamil ? 'ஏற்றுமிடம் (Pickup)' : 'Pickup Details',
+                subtitle: isTamil ? 'பயணம் தொடங்கும் இடம்' : 'Starting location & contact',
+                accentColor: const Color(0xFF059669),
+                headerIcon: Icons.trip_origin_rounded,
                 isPickup: true,
                 selectedType: _pickupType,
                 onTypeChanged: (t) => setState(() => _pickupType = t),
@@ -526,13 +708,17 @@ class _AddTripScreenState extends State<AddTripScreen> {
                 phoneCtrl: _pickupPhoneCtrl,
                 saveToDir: _pickupSaveToDir,
                 onSaveToDirChanged: (v) => setState(() => _pickupSaveToDir = v),
-                isTamil: s.isTamil,
+                isTamil: isTamil,
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 16),
 
-              // Section 3: Destination (completely independent!)
+              // STEP 3: Destination
               _buildLocationCard(
-                title: s.isTamil ? 'சேருமிடம் விவரம்' : 'Destination Details',
+                step: '3',
+                title: isTamil ? 'இறக்குமிடம் (Destination)' : 'Destination Details',
+                subtitle: isTamil ? 'சரக்கு சேரும் இடம்' : 'Drop-off location & contact',
+                accentColor: const Color(0xFFEA580C),
+                headerIcon: Icons.location_on_rounded,
                 isPickup: false,
                 selectedType: _destType,
                 onTypeChanged: (t) => setState(() => _destType = t),
@@ -545,227 +731,291 @@ class _AddTripScreenState extends State<AddTripScreen> {
                 phoneCtrl: _destPhoneCtrl,
                 saveToDir: _destSaveToDir,
                 onSaveToDirChanged: (v) => setState(() => _destSaveToDir = v),
-                isTamil: s.isTamil,
+                isTamil: isTamil,
               ),
               const SizedBox(height: 16),
 
-              // Section 4: Goods Items
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    s.isTamil ? 'சரக்குகள் (${_goodsRows.length})' : 'Goods Items (${_goodsRows.length})',
-                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
-                  ),
-                  TextButton.icon(
-                    onPressed: () => setState(() => _goodsRows.add(_DraftGoodsRow())),
-                    icon: const Icon(Icons.add_rounded, size: 18),
-                    label: Text(s.isTamil ? 'சேர்' : 'Add Item'),
-                  ),
-                ],
-              ),
-              ..._goodsRows.asMap().entries.map((entry) {
-                final idx = entry.key;
-                final row = entry.value;
-                return Card(
-                  margin: const EdgeInsets.only(bottom: 10),
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Column(
-                      children: [
-                        Row(
+              // STEP 4: Goods Items
+              _sectionCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _sectionHeader(
+                      step: '4',
+                      title: isTamil ? 'சரக்குகள் (${_goodsRows.length})' : 'Goods Items (${_goodsRows.length})',
+                      subtitle: isTamil ? 'கொண்டு செல்லும் பொருட்கள்' : 'Add one or more loaded items',
+                      icon: Icons.inventory_2_rounded,
+                      color: const Color(0xFF7C3AED),
+                      trailing: FilledButton.tonalIcon(
+                        onPressed: () => setState(() => _goodsRows.add(_DraftGoodsRow())),
+                        style: FilledButton.styleFrom(visualDensity: VisualDensity.compact),
+                        icon: const Icon(Icons.add_rounded, size: 17),
+                        label: Text(isTamil ? 'சேர்' : 'Add', style: const TextStyle(fontSize: 12)),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    ..._goodsRows.asMap().entries.map((entry) {
+                      final idx = entry.key;
+                      final row = entry.value;
+                      return Container(
+                        margin: EdgeInsets.only(bottom: idx == _goodsRows.length - 1 ? 0 : 12),
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: isDark ? Colors.white.withValues(alpha: 0.04) : const Color(0xFFF8FAFC),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: isDark ? Colors.white12 : const Color(0xFFE2E8F0),
+                          ),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Expanded(
-                              child: TextField(
-                                controller: row.nameCtrl,
-                                decoration: InputDecoration(
-                                  labelText: s.isTamil ? 'சரக்கு பெயர்' : 'Item Name',
-                                  isDense: true,
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  isTamil ? 'பொருள் #${idx + 1}' : 'Item #${idx + 1}',
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: Color(0xFF7C3AED),
+                                  ),
                                 ),
+                                if (_goodsRows.length > 1)
+                                  InkWell(
+                                    onTap: () => setState(() {
+                                      row.dispose();
+                                      _goodsRows.removeAt(idx);
+                                    }),
+                                    child: const Icon(Icons.delete_outline_rounded, size: 19, color: AppColors.danger),
+                                  ),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            TextField(
+                              controller: row.nameCtrl,
+                              decoration: _fieldDecoration(
+                                label: isTamil ? 'சரக்கு பெயர் *' : 'Item Name *',
+                                hint: isTamil ? 'எ.கா: இரும்பு பாகங்கள்' : 'e.g. Steel rods',
                               ),
                             ),
-                            if (_goodsRows.length > 1)
-                              IconButton(
-                                icon: const Icon(Icons.delete_outline_rounded, color: AppColors.danger),
-                                onPressed: () => setState(() {
-                                  row.dispose();
-                                  _goodsRows.removeAt(idx);
-                                }),
-                              ),
+                            const SizedBox(height: 12),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: TextField(
+                                    controller: row.qtyCtrl,
+                                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                    decoration: _fieldDecoration(label: isTamil ? 'அளவு' : 'Qty'),
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: DropdownButtonFormField<String>(
+                                    initialValue: row.unit,
+                                    decoration: _fieldDecoration(label: isTamil ? 'அலகு' : 'Unit'),
+                                    items: const ['kg', 'pieces', 'units', 'boxes', 'drums', 'tons']
+                                        .map((u) => DropdownMenuItem(value: u, child: Text(u)))
+                                        .toList(),
+                                    onChanged: (v) {
+                                      if (v != null) setState(() => row.unit = v);
+                                    },
+                                  ),
+                                ),
+                              ],
+                            ),
                           ],
                         ),
-                        const SizedBox(height: 10),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: TextField(
-                                controller: row.qtyCtrl,
-                                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                                decoration: InputDecoration(labelText: s.isTamil ? 'அளவு' : 'Qty', isDense: true),
-                              ),
+                      );
+                    }),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+
+              // STEP 5: Distance, Status & Fare
+              _sectionCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _sectionHeader(
+                      step: '5',
+                      title: isTamil ? 'தூரம் & வாடகை' : 'Distance & Fare',
+                      subtitle: isTamil ? 'தொகை மற்றும் பயண நிலையை உள்ளிடவும்' : 'Trip distance, status & charges',
+                      icon: Icons.currency_rupee_rounded,
+                      color: const Color(0xFFD97706),
+                    ),
+                    const SizedBox(height: 16),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextFormField(
+                            controller: _distanceCtrl,
+                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                            decoration: _fieldDecoration(
+                              label: isTamil ? 'தூரம் (கி.மீ)' : 'Distance (km)',
+                              icon: Icons.route_rounded,
                             ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: DropdownButtonFormField<String>(
-                                initialValue: row.unit,
-                                decoration: InputDecoration(labelText: s.isTamil ? 'அலகு' : 'Unit', isDense: true),
-                                items: const ['kg', 'pieces', 'units', 'boxes', 'drums', 'tons']
-                                    .map((u) => DropdownMenuItem(value: u, child: Text(u)))
-                                    .toList(),
-                                onChanged: (v) {
-                                  if (v != null) setState(() => row.unit = v);
-                                },
-                              ),
-                            ),
-                          ],
+                            validator: (v) {
+                              final n = double.tryParse((v ?? '').trim());
+                              if (n == null || n < 0) return isTamil ? '0 அல்லது மேல் உள்ளிடவும்' : 'Enter >= 0';
+                              return null;
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: DropdownButtonFormField<TripStatus>(
+                            initialValue: _status,
+                            isExpanded: true,
+                            decoration: _fieldDecoration(label: isTamil ? 'நிலை' : 'Status'),
+                            items: TripStatus.values
+                                .map((st) => DropdownMenuItem(value: st, child: Text(st.labelLocalized(isTamil))))
+                                .toList(),
+                            onChanged: (v) {
+                              if (v != null) setState(() => _status = v);
+                            },
+                          ),
                         ),
                       ],
                     ),
-                  ),
-                );
-              }),
-              const SizedBox(height: 12),
-
-              // Section 5: Distance & Charges
-              Row(
-                children: [
-                  Expanded(
-                    child: TextFormField(
-                      controller: _distanceCtrl,
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                      decoration: InputDecoration(labelText: s.isTamil ? 'தூரம் (கி.மீ)' : 'Distance (km)'),
-                      validator: (v) {
-                        final n = double.tryParse((v ?? '').trim());
-                        if (n == null || n < 0) return s.isTamil ? '0 அல்லது மேல் உள்ளிடவும்' : 'Enter >= 0';
-                        return null;
-                      },
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: DropdownButtonFormField<TripStatus>(
-                      initialValue: _status,
-                      decoration: InputDecoration(labelText: s.isTamil ? 'நிலை' : 'Status'),
-                      items: TripStatus.values
-                          .map((st) => DropdownMenuItem(value: st, child: Text(st.labelLocalized(s.isTamil))))
-                          .toList(),
-                      onChanged: (v) {
-                        if (v != null) setState(() => _status = v);
-                      },
-                    ),
-                  ),
-                ],
-              ),
-              if (_status == TripStatus.planned) ...[
-                const SizedBox(height: 12),
-                InkWell(
-                  onTap: _pickPlannedTime,
-                  borderRadius: BorderRadius.circular(14),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                    decoration: BoxDecoration(
-                      color: AppColors.warning.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: AppColors.warning.withValues(alpha: 0.45)),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.notifications_active_rounded, size: 20, color: AppColors.warning),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                    if (_status == TripStatus.planned) ...[
+                      const SizedBox(height: 14),
+                      InkWell(
+                        onTap: _pickPlannedTime,
+                        borderRadius: BorderRadius.circular(12),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+                          decoration: BoxDecoration(
+                            color: AppColors.warning.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: AppColors.warning.withValues(alpha: 0.5)),
+                          ),
+                          child: Row(
                             children: [
-                              Text(
-                                '${s.isTamil ? 'திட்டமிட்ட நேரம்' : 'Planned Time'}: ${_formatTime(_plannedTime)}',
-                                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                              const Icon(Icons.notifications_active_rounded, size: 20, color: AppColors.warning),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      '${isTamil ? 'திட்டமிட்ட நேரம்' : 'Planned Time'}: ${_formatTime(_plannedTime)}',
+                                      style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      isTamil
+                                          ? 'பயணத்திற்கு 1 மணி நேரத்திற்கு முன்பு நினைவூட்டப்படும்'
+                                          : 'Reminder triggers 1 hour before trip start',
+                                      style: const TextStyle(fontSize: 11, color: AppColors.secondaryText),
+                                    ),
+                                  ],
+                                ),
                               ),
                               Text(
-                                s.isTamil
-                                    ? 'பயணத்திற்கு 1 மணி நேரத்திற்கு முன்பு நினைவூட்டப்படும்'
-                                    : 'You will be notified 1 hour before this planned trip',
-                                style: const TextStyle(fontSize: 11, color: AppColors.secondaryText),
+                                isTamil ? 'மாற்று' : 'Change',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.primaryBlue,
+                                ),
                               ),
                             ],
                           ),
                         ),
-                        Text(
-                          s.isTamil ? 'மாற்று' : 'Change',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.primaryBlue,
+                      ),
+                    ],
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextFormField(
+                            controller: _baseChargeCtrl,
+                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                            onChanged: (_) => setState(() {}),
+                            decoration: _fieldDecoration(
+                              label: isTamil ? 'வாடகை (₹)' : 'Base Charge (₹)',
+                            ),
+                            validator: (v) {
+                              final n = double.tryParse((v ?? '').trim());
+                              if (n == null || n < 0) return isTamil ? 'தவறான தொகை' : 'Invalid ₹';
+                              return null;
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: TextFormField(
+                            controller: _extraChargeCtrl,
+                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                            onChanged: (_) => setState(() {}),
+                            decoration: _fieldDecoration(
+                              label: isTamil ? 'கூடுதல் (₹)' : 'Extra Charge (₹)',
+                            ),
                           ),
                         ),
                       ],
                     ),
-                  ),
-                ),
-              ],
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextFormField(
-                      controller: _baseChargeCtrl,
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                      onChanged: (_) => setState(() {}),
-                      decoration: InputDecoration(labelText: s.isTamil ? 'வாடகை (₹)' : 'Base Charge (₹)'),
-                      validator: (v) {
-                        final n = double.tryParse((v ?? '').trim());
-                        if (n == null || n < 0) return s.isTamil ? 'தவறான தொகை' : 'Invalid ₹';
-                        return null;
-                      },
+                    const SizedBox(height: 16),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          colors: [Color(0xFF071A3D), Color(0xFF1D4ED8)],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            isTamil ? 'மொத்த பயண வருவாய்' : 'Total Trip Revenue',
+                            style: const TextStyle(color: Colors.white70, fontSize: 13.5, fontWeight: FontWeight.w600),
+                          ),
+                          Text(
+                            '₹${_computedTotal.toStringAsFixed(0)}',
+                            style: const TextStyle(
+                              fontSize: 23,
+                              fontWeight: FontWeight.w900,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: TextFormField(
-                      controller: _extraChargeCtrl,
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                      onChanged: (_) => setState(() {}),
-                      decoration: InputDecoration(labelText: s.isTamil ? 'கூடுதல் (₹)' : 'Extra Charge (₹)'),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                decoration: BoxDecoration(
-                  color: AppColors.primaryBlue.withValues(alpha: 0.08),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: AppColors.primaryBlue.withValues(alpha: 0.25)),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      s.isTamil ? 'மொத்த பயண வருவாய்' : 'Total Trip Revenue',
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                    Text(
-                      '₹${_computedTotal.toStringAsFixed(0)}',
-                      style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.primaryBlue),
+                    const SizedBox(height: 14),
+                    TextField(
+                      controller: _notesCtrl,
+                      maxLines: 2,
+                      decoration: _fieldDecoration(
+                        label: isTamil ? 'குறிப்புகள் (விருப்பம்)' : 'Notes (optional)',
+                        icon: Icons.note_alt_outlined,
+                      ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _notesCtrl,
-                decoration: InputDecoration(
-                  labelText: s.isTamil ? 'குறிப்புகள் (விருப்பம்)' : 'Notes (optional)',
-                  prefixIcon: const Icon(Icons.note_alt_outlined),
+              const SizedBox(height: 22),
+
+              // Save Button
+              SizedBox(
+                width: double.infinity,
+                height: 54,
+                child: ElevatedButton.icon(
+                  onPressed: () => _save(store, s),
+                  style: ElevatedButton.styleFrom(
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  ),
+                  icon: const Icon(Icons.save_rounded, size: 22),
+                  label: Text(
+                    s.saveTrip,
+                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                  ),
                 ),
               ),
-              const SizedBox(height: 20),
-              ElevatedButton.icon(
-                onPressed: () => _save(store, s),
-                icon: const Icon(Icons.save_rounded),
-                label: Text(s.saveTrip),
-              ),
-              const SizedBox(height: 16),
             ],
           ),
         ),

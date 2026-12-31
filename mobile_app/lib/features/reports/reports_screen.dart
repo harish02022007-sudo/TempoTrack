@@ -1,7 +1,11 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
 import '../../core/database/app_store.dart';
 import '../../core/localization/app_strings.dart';
 import '../../core/models/business_models.dart';
+import '../../core/services/api_client.dart';
 import '../../core/theme/app_theme.dart';
 import '../analytics/widgets/analytics_charts.dart';
 
@@ -55,12 +59,231 @@ class _ReportsScreenState extends State<ReportsScreen> {
   String _fmtDateFull(DateTime d) =>
       '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
 
+  Future<void> _downloadDayBillPdf({
+    required DateTime date,
+    required List<TripRecord> trips,
+    required List<FuelRecord> fuel,
+    required List<ExpenseRecord> expenses,
+    required bool isTamil,
+  }) async {
+    try {
+      pw.ThemeData? pdfTheme;
+      try {
+        final baseFont = await PdfGoogleFonts.notoSansRegular();
+        final boldFont = await PdfGoogleFonts.notoSansBold();
+        pdfTheme = pw.ThemeData.withFont(base: baseFont, bold: boldFont);
+      } catch (_) {}
+
+      final doc = pw.Document(theme: pdfTheme);
+      final primary = PdfColor.fromHex('#0F2A56');
+      final accent = PdfColor.fromHex('#1D4ED8');
+      final lightBg = PdfColor.fromHex('#F1F5F9');
+      final borderCol = PdfColor.fromHex('#CBD5E1');
+      final success = PdfColor.fromHex('#15803D');
+      final danger = PdfColor.fromHex('#B91C1C');
+
+      final totalRev = trips
+          .where((t) => t.status != TripStatus.cancelled)
+          .fold(0.0, (s, t) => s + t.totalRevenue);
+      final totalKm = trips
+          .where((t) => t.status != TripStatus.cancelled)
+          .fold(0.0, (s, t) => s + t.distanceKm);
+      final totalExp = fuel.fold(0.0, (s, f) => s + f.totalAmount) +
+          expenses.fold(0.0, (s, e) => s + e.amount);
+      final net = totalRev - totalExp;
+      final dateLabel = _fmtDateFull(date);
+      final driverName = ApiClient.currentUser?['full_name']?.toString() ?? 'TempoTrack Driver';
+      final stamp =
+          '${date.year}${date.month.toString().padLeft(2, '0')}${date.day.toString().padLeft(2, '0')}';
+
+      doc.addPage(
+        pw.MultiPage(
+          pageFormat: PdfPageFormat.a4,
+          margin: const pw.EdgeInsets.all(28),
+          footer: (ctx) => pw.Align(
+            alignment: pw.Alignment.centerRight,
+            child: pw.Text(
+              'Generated via TempoTrack  |  Page ${ctx.pageNumber} of ${ctx.pagesCount}',
+              style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey600),
+            ),
+          ),
+          build: (ctx) => [
+            pw.Container(
+              padding: const pw.EdgeInsets.all(16),
+              decoration: pw.BoxDecoration(
+                color: primary,
+                borderRadius: pw.BorderRadius.circular(8),
+              ),
+              child: pw.Row(
+                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                children: [
+                  pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.start,
+                    children: [
+                      pw.Text(
+                        'TEMPOTRACK',
+                        style: pw.TextStyle(
+                          color: PdfColors.white,
+                          fontSize: 19,
+                          fontWeight: pw.FontWeight.bold,
+                        ),
+                      ),
+                      pw.SizedBox(height: 2),
+                      pw.Text(
+                        'Daily Trip Bill & Expense Statement',
+                        style: const pw.TextStyle(color: PdfColors.grey300, fontSize: 10),
+                      ),
+                    ],
+                  ),
+                  pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.end,
+                    children: [
+                      pw.Text(
+                        'DATE: $dateLabel',
+                        style: pw.TextStyle(
+                          color: PdfColors.white,
+                          fontSize: 11,
+                          fontWeight: pw.FontWeight.bold,
+                        ),
+                      ),
+                      pw.SizedBox(height: 2),
+                      pw.Text(
+                        'Driver: $driverName',
+                        style: const pw.TextStyle(color: PdfColors.grey200, fontSize: 9),
+                      ),
+                      pw.Text(
+                        'Trips: ${trips.length}  |  Distance: ${totalKm.toStringAsFixed(1)} km',
+                        style: const pw.TextStyle(color: PdfColors.grey200, fontSize: 9),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            pw.SizedBox(height: 16),
+            pw.Text(
+              'TRIPS ON $dateLabel (${trips.length})',
+              style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold, color: primary),
+            ),
+            pw.SizedBox(height: 6),
+            if (trips.isEmpty)
+              pw.Text('No trips recorded on this date.', style: const pw.TextStyle(fontSize: 10))
+            else
+              pw.TableHelper.fromTextArray(
+                headerDecoration: pw.BoxDecoration(color: primary),
+                headerStyle: pw.TextStyle(color: PdfColors.white, fontSize: 8, fontWeight: pw.FontWeight.bold),
+                cellStyle: const pw.TextStyle(fontSize: 8),
+                border: pw.TableBorder.all(color: borderCol, width: 0.5),
+                cellPadding: const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 5),
+                headers: ['Trip Code', 'Route', 'Goods', 'KM', 'Base', 'Extra', 'Status', 'Total'],
+                data: trips.map((t) {
+                  final goods = t.items.map((i) => '${i.itemName} (${i.quantity} ${i.unit})').join(', ');
+                  return [
+                    t.tripCode,
+                    '${t.pickupCompanyName} -> ${t.destinationCompanyName}',
+                    goods.isEmpty ? '-' : goods,
+                    t.distanceKm.toStringAsFixed(0),
+                    t.baseCharge.toStringAsFixed(0),
+                    t.additionalCharge.toStringAsFixed(0),
+                    t.status.label,
+                    'Rs. ${t.totalRevenue.toStringAsFixed(2)}',
+                  ];
+                }).toList(),
+              ),
+            if (fuel.isNotEmpty || expenses.isNotEmpty) ...[
+              pw.SizedBox(height: 16),
+              pw.Text(
+                'FUEL & EXPENSES ON $dateLabel',
+                style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold, color: primary),
+              ),
+              pw.SizedBox(height: 6),
+              pw.TableHelper.fromTextArray(
+                headerDecoration: pw.BoxDecoration(color: accent),
+                headerStyle: pw.TextStyle(color: PdfColors.white, fontSize: 8, fontWeight: pw.FontWeight.bold),
+                cellStyle: const pw.TextStyle(fontSize: 8),
+                border: pw.TableBorder.all(color: borderCol, width: 0.5),
+                cellPadding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+                headers: ['Type', 'Details', 'Method', 'Amount'],
+                data: [
+                  ...fuel.map((f) => [
+                        'Diesel',
+                        '${f.fuelStation} (${f.litres} L x Rs.${f.pricePerLitre.toStringAsFixed(2)})',
+                        f.method.label,
+                        'Rs. ${f.totalAmount.toStringAsFixed(2)}',
+                      ]),
+                  ...expenses.map((e) => [
+                        e.category,
+                        e.description,
+                        e.method.label,
+                        'Rs. ${e.amount.toStringAsFixed(2)}',
+                      ]),
+                ],
+              ),
+            ],
+            pw.SizedBox(height: 16),
+            pw.Align(
+              alignment: pw.Alignment.centerRight,
+              child: pw.Container(
+                width: 240,
+                padding: const pw.EdgeInsets.all(12),
+                decoration: pw.BoxDecoration(
+                  color: lightBg,
+                  borderRadius: pw.BorderRadius.circular(6),
+                  border: pw.Border.all(color: borderCol, width: 0.8),
+                ),
+                child: pw.Column(
+                  children: [
+                    pw.Row(
+                      mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                      children: [
+                        pw.Text('Total Revenue:', style: const pw.TextStyle(fontSize: 9)),
+                        pw.Text('Rs. ${totalRev.toStringAsFixed(2)}', style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold, color: success)),
+                      ],
+                    ),
+                    pw.SizedBox(height: 4),
+                    pw.Row(
+                      mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                      children: [
+                        pw.Text('Total Expenses:', style: const pw.TextStyle(fontSize: 9)),
+                        pw.Text('Rs. ${totalExp.toStringAsFixed(2)}', style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold, color: danger)),
+                      ],
+                    ),
+                    pw.Divider(color: borderCol, height: 12),
+                    pw.Row(
+                      mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                      children: [
+                        pw.Text('Net Profit:', style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold)),
+                        pw.Text('Rs. ${net.toStringAsFixed(2)}', style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold, color: net >= 0 ? success : danger)),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+
+      final bytes = await doc.save();
+      await Printing.sharePdf(bytes: bytes, filename: 'TempoTrack_DayBill_$stamp.pdf');
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: AppColors.danger,
+          content: Text(isTamil ? 'பில் PDF உருவாக்க முடியவில்லை: $e' : 'Daily bill PDF failed: $e'),
+        ),
+      );
+    }
+  }
+
   void _showDayTripsSheet(BuildContext context, AppStore store, DateTime date, bool isTamil) {
     final target = DateTime(date.year, date.month, date.day);
     bool sameDay(DateTime d) =>
         d.year == target.year && d.month == target.month && d.day == target.day;
 
-    final dayTrips = store.trips.where((t) => sameDay(t.tripDate)).toList();
+    final dayTrips = store.trips.where((t) => sameDay(t.tripDate)).toList()
+      ..sort((a, b) => b.tripCode.compareTo(a.tripCode));
     final dayFuel = store.fuelRecords.where((f) => sameDay(f.purchaseDate)).toList();
     final dayExpenses = store.expenses.where((e) => sameDay(e.expenseDate)).toList();
     final totalRev = dayTrips
@@ -131,6 +354,33 @@ class _ReportsScreenState extends State<ReportsScreen> {
                 ],
               ),
               const Divider(height: 22),
+              if (dayTrips.isNotEmpty || dayFuel.isNotEmpty || dayExpenses.isNotEmpty) ...[
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: () => _downloadDayBillPdf(
+                      date: target,
+                      trips: dayTrips,
+                      fuel: dayFuel,
+                      expenses: dayExpenses,
+                      isTamil: isTamil,
+                    ),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.danger,
+                      padding: const EdgeInsets.symmetric(vertical: 11),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    icon: const Icon(Icons.picture_as_pdf_rounded, size: 18),
+                    label: Text(
+                      isTamil
+                          ? '${_fmtDateFull(target)} பில் பதிவிறக்கு (PDF)'
+                          : 'Download Day Bill PDF (${_fmtDateFull(target)})',
+                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+              ],
               Text(
                 isTamil ? 'அன்றைய பயணங்கள் (${dayTrips.length})' : 'Trips on ${_fmtDateFull(target)} (${dayTrips.length})',
                 style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
@@ -594,8 +844,11 @@ class _ReportsScreenState extends State<ReportsScreen> {
               const SizedBox(height: 18),
 
               // DAY-BY-DAY COMPARISON SECTION
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                runSpacing: 6,
                 children: [
                   Text(
                     isTamil ? 'நாள் வாரியான ஒப்பீடு' : 'Day-by-Day Comparison',
@@ -603,6 +856,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   ),
                   Wrap(
                     spacing: 4,
+                    runSpacing: 4,
                     children: [7, 14, 30].map((d) {
                       final selected = _dayWindow == d;
                       return ChoiceChip(
@@ -680,8 +934,11 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 8,
+                        runSpacing: 6,
                         children: [
                           Text(
                             isTamil ? 'குறிப்பிட்ட இரு நாட்களை ஒப்பிடு' : 'Compare Specific Days',
@@ -707,10 +964,17 @@ class _ReportsScreenState extends State<ReportsScreen> {
                           Expanded(
                             child: OutlinedButton.icon(
                               onPressed: () => _pickCompareDay(true),
-                              icon: const Icon(Icons.calendar_today_rounded, size: 15),
-                              label: Text(
-                                '${isTamil ? 'நாள் A' : 'Day A'}: ${_fmtDayShort(_compareDayA)}/${_compareDayA.year}',
-                                style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                              style: OutlinedButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                              ),
+                              icon: const Icon(Icons.calendar_today_rounded, size: 14),
+                              label: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  '${isTamil ? 'நாள் A' : 'Day A'}: ${_fmtDayShort(_compareDayA)}/${_compareDayA.year}',
+                                  maxLines: 1,
+                                  style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                                ),
                               ),
                             ),
                           ),
@@ -721,10 +985,17 @@ class _ReportsScreenState extends State<ReportsScreen> {
                           Expanded(
                             child: OutlinedButton.icon(
                               onPressed: () => _pickCompareDay(false),
-                              icon: const Icon(Icons.event_rounded, size: 15),
-                              label: Text(
-                                '${isTamil ? 'நாள் B' : 'Day B'}: ${_fmtDayShort(_compareDayB)}/${_compareDayB.year}',
-                                style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                              style: OutlinedButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                              ),
+                              icon: const Icon(Icons.event_rounded, size: 14),
+                              label: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  '${isTamil ? 'நாள் B' : 'Day B'}: ${_fmtDayShort(_compareDayB)}/${_compareDayB.year}',
+                                  maxLines: 1,
+                                  style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                                ),
                               ),
                             ),
                           ),

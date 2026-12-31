@@ -19,6 +19,7 @@ dependencies:
   flutter_secure_storage: ^9.2.2
   pdf: ^3.11.1
   printing: ^5.13.4
+  video_player: ^2.9.2
 
   # Optional future native SQLite adapter:
   # drift: ^2.20.0
@@ -37,3 +38,4 @@ flutter:
   uses-material-design: true
   assets:
     - assets/images/tempotrack_logo.png
+    - assets/videos/tempotrack_tamil_guide.mp4
