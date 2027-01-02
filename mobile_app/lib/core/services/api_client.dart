@@ -1,6 +1,28 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+/// Thrown when POST /api/v1/driver/sync/upsert returns HTTP 409 (version conflict).
+class SyncConflictException implements Exception {
+  final String entityType;
+  final String entityId;
+  final int clientVersion;
+  final int serverVersion;
+  final String message;
+  final Map<String, dynamic>? serverRecord;
+
+  const SyncConflictException({
+    required this.entityType,
+    required this.entityId,
+    required this.clientVersion,
+    required this.serverVersion,
+    required this.message,
+    this.serverRecord,
+  });
+
+  @override
+  String toString() => message;
+}
+
 /// Centralized FastAPI JWT client for the Flutter Driver app.
 /// Enabled when launched with:
 ///   --dart-define=API_BASE_URL=http://localhost:8001
@@ -97,7 +119,14 @@ class ApiClient {
     final stored = await _secureStorage.read(key: _refreshTokenKey);
     if (stored == null || stored.isEmpty) return false;
     try {
-      final res = await Dio(BaseOptions(baseUrl: baseUrl)).post<Map<String, dynamic>>(
+      final res = await Dio(
+        BaseOptions(
+          baseUrl: baseUrl,
+          connectTimeout: const Duration(seconds: 60),
+          receiveTimeout: const Duration(seconds: 60),
+          headers: const {'Content-Type': 'application/json'},
+        ),
+      ).post<Map<String, dynamic>>(
         '/api/v1/auth/refresh',
         data: {'refresh_token': stored},
       );
@@ -110,8 +139,15 @@ class ApiClient {
         await _secureStorage.write(key: _refreshTokenKey, value: nextRefresh);
       }
       return true;
+    } on DioException catch (err) {
+      // Only clear the saved session on explicit server auth rejection (401/403).
+      // Never log the driver out on offline mode, timeouts, or Render 5xx cold starts.
+      final code = err.response?.statusCode;
+      if (code == 401 || code == 403) {
+        await clearSession();
+      }
+      return false;
     } catch (_) {
-      await clearSession();
       return false;
     }
   }
@@ -237,11 +273,35 @@ class ApiClient {
     return res.data ?? {};
   }
 
-  static Future<void> upsertEntity(String entityType, Map<String, dynamic> data) async {
-    await _dio.post<dynamic>(
-      '/api/v1/driver/sync/upsert',
-      data: {'entity_type': entityType, 'data': data},
-    );
+  static Future<Map<String, dynamic>> upsertEntity(
+    String entityType,
+    Map<String, dynamic> data,
+  ) async {
+    try {
+      final res = await _dio.post<Map<String, dynamic>>(
+        '/api/v1/driver/sync/upsert',
+        data: {'entity_type': entityType, 'data': data},
+      );
+      return res.data ?? const {};
+    } on DioException catch (err) {
+      if (err.response?.statusCode == 409) {
+        final body = err.response?.data;
+        final detail = body is Map ? body['detail'] : null;
+        if (detail is Map && detail['code'] == 'version_conflict') {
+          throw SyncConflictException(
+            entityType: (detail['entity_type'] ?? entityType).toString(),
+            entityId: (detail['id'] ?? data['id'] ?? '').toString(),
+            clientVersion: (detail['client_version'] as num?)?.toInt() ?? 1,
+            serverVersion: (detail['server_version'] as num?)?.toInt() ?? 1,
+            message: (detail['message'] ?? 'Sync version conflict detected.').toString(),
+            serverRecord: detail['server_record'] is Map<String, dynamic>
+                ? detail['server_record'] as Map<String, dynamic>
+                : null,
+          );
+        }
+      }
+      rethrow;
+    }
   }
 
   static Future<Map<String, dynamic>> submitFeedback({

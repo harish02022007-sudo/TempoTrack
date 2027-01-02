@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.dependencies import AuthenticatedUser, get_current_user
+from app.core.rate_limit import get_client_ip, rate_limiter
 from app.core.security import (
     create_access_token,
     create_csrf_token,
@@ -185,8 +186,11 @@ def _issue_otp_and_send(db: Session, user: AppUser, profile: Profile, purpose: s
 
 
 @router.post("/register", response_model=MessageResponse, status_code=status.HTTP_202_ACCEPTED)
-def register(payload: RegisterRequest, db: Session = Depends(get_db)):
+def register(payload: RegisterRequest, request: Request, db: Session = Depends(get_db)):
     email = _norm_email(str(payload.email))
+    ip = get_client_ip(request)
+    rate_limiter.check(f"register:ip:{ip}", max_requests=10, window_seconds=300)
+    rate_limiter.check(f"register:email:{email}", max_requests=5, window_seconds=300)
     generic = MessageResponse(
         message="If this email is eligible, a 6-digit verification code has been sent."
     )
@@ -232,10 +236,11 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)):
                 status_code=status.HTTP_409_CONFLICT,
                 detail="This account has already been registered. Please login.",
             )
-        logger.error("Registration IntegrityError: %s", orig)
+        request_id = getattr(request.state, "request_id", None)
+        logger.error("Registration IntegrityError request_id=%s err=%s", request_id, orig)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Registration DB error: {orig.splitlines()[0]}",
+            detail="Could not complete registration. Please try again later.",
         )
 
     _issue_otp_and_send(db, app_user, profile, "verify_email")
@@ -243,8 +248,11 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)):
 
 
 @router.post("/verify-otp", response_model=MessageResponse)
-def verify_otp(payload: VerifyOtpRequest, db: Session = Depends(get_db)):
+def verify_otp(payload: VerifyOtpRequest, request: Request, db: Session = Depends(get_db)):
     email = _norm_email(str(payload.email))
+    ip = get_client_ip(request)
+    rate_limiter.check(f"verify_otp:ip:{ip}", max_requests=20, window_seconds=300)
+    rate_limiter.check(f"verify_otp:email:{email}", max_requests=10, window_seconds=300)
     settings = get_settings()
     now = _utcnow()
 
@@ -260,6 +268,7 @@ def verify_otp(payload: VerifyOtpRequest, db: Session = Depends(get_db)):
             EmailOtp.used_at.is_(None),
         )
         .order_by(EmailOtp.created_at.desc())
+        .with_for_update()
         .first()
     )
     if not otp_row or otp_row.expires_at < now:
@@ -285,8 +294,11 @@ def verify_otp(payload: VerifyOtpRequest, db: Session = Depends(get_db)):
 
 
 @router.post("/resend-otp", response_model=MessageResponse, status_code=status.HTTP_202_ACCEPTED)
-def resend_otp(payload: ResendOtpRequest, db: Session = Depends(get_db)):
+def resend_otp(payload: ResendOtpRequest, request: Request, db: Session = Depends(get_db)):
     email = _norm_email(str(payload.email))
+    ip = get_client_ip(request)
+    rate_limiter.check(f"resend_otp:ip:{ip}", max_requests=10, window_seconds=300)
+    rate_limiter.check(f"resend_otp:email:{email}", max_requests=5, window_seconds=300)
     generic = MessageResponse(
         message="If this email is eligible, a new 6-digit verification code has been sent."
     )
@@ -315,6 +327,9 @@ def login(
     settings = get_settings()
     now = _utcnow()
     ident = payload.identifier.strip().lower()
+    ip = get_client_ip(request)
+    rate_limiter.check(f"login:ip:{ip}", max_requests=20, window_seconds=300)
+    rate_limiter.check(f"login:id:{ident}", max_requests=10, window_seconds=300)
     is_web = request.headers.get("x-client-type", "").lower() == "web"
     if is_web:
         _validate_origin_if_cookie_client(request)
@@ -326,6 +341,7 @@ def login(
             (func.lower(func.btrim(AppUser.email)) == ident)
             | (func.lower(func.btrim(AppUser.username)) == ident)
         )
+        .with_for_update(of=AppUser)
         .first()
     )
     if not row:
@@ -402,6 +418,8 @@ def refresh_tokens(
 ):
     settings = get_settings()
     now = _utcnow()
+    ip = get_client_ip(request)
+    rate_limiter.check(f"refresh:ip:{ip}", max_requests=60, window_seconds=300)
     cookie_token = request.cookies.get(REFRESH_COOKIE)
     using_cookie = bool(cookie_token)
     raw_token = cookie_token or payload.refresh_token
@@ -412,6 +430,7 @@ def refresh_tokens(
     token_row = (
         db.query(RefreshToken)
         .filter(RefreshToken.token_hash == hash_refresh_token(raw_token))
+        .with_for_update()
         .first()
     )
     if not token_row:
@@ -512,8 +531,11 @@ def logout(
 
 
 @router.post("/forgot-password", response_model=MessageResponse, status_code=status.HTTP_202_ACCEPTED)
-def forgot_password(payload: ForgotPasswordRequest, db: Session = Depends(get_db)):
+def forgot_password(payload: ForgotPasswordRequest, request: Request, db: Session = Depends(get_db)):
     email = _norm_email(str(payload.email))
+    ip = get_client_ip(request)
+    rate_limiter.check(f"forgot_password:ip:{ip}", max_requests=10, window_seconds=300)
+    rate_limiter.check(f"forgot_password:email:{email}", max_requests=5, window_seconds=300)
     generic = MessageResponse(
         message="If an account matches this email, a 6-digit password reset code has been sent."
     )
@@ -531,12 +553,20 @@ def forgot_password(payload: ForgotPasswordRequest, db: Session = Depends(get_db
 
 
 @router.post("/reset-password", response_model=MessageResponse)
-def reset_password(payload: ResetPasswordRequest, db: Session = Depends(get_db)):
+def reset_password(payload: ResetPasswordRequest, request: Request, db: Session = Depends(get_db)):
     email = _norm_email(str(payload.email))
+    ip = get_client_ip(request)
+    rate_limiter.check(f"reset_password:ip:{ip}", max_requests=15, window_seconds=300)
+    rate_limiter.check(f"reset_password:email:{email}", max_requests=10, window_seconds=300)
     settings = get_settings()
     now = _utcnow()
 
-    user = db.query(AppUser).filter(func.lower(func.btrim(AppUser.email)) == email).first()
+    user = (
+        db.query(AppUser)
+        .filter(func.lower(func.btrim(AppUser.email)) == email)
+        .with_for_update()
+        .first()
+    )
     if not user:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid or expired OTP.")
 
@@ -548,6 +578,7 @@ def reset_password(payload: ResetPasswordRequest, db: Session = Depends(get_db))
             EmailOtp.used_at.is_(None),
         )
         .order_by(EmailOtp.created_at.desc())
+        .with_for_update()
         .first()
     )
     if not otp_row or otp_row.expires_at < now:

@@ -515,15 +515,85 @@ class AppStore extends ChangeNotifier {
     final idx = _trips.indexWhere((t) => t.id == tripId);
     if (idx == -1) return;
     final current = _trips[idx];
+    // PostgreSQL owns record versions; preserve the base version until server ack.
     final updated = current.copyWith(
       status: newStatus,
-      version: current.version + 1,
       syncStatus: SyncStatus.pending,
       updatedAt: DateTime.now(),
     );
     _trips[idx] = updated;
-    _enqueue('trip', updated.id, 'UPSERT', '${updated.tripCode} â†’ ${newStatus.label}');
+    _enqueue('trip', updated.id, 'UPSERT', '${updated.tripCode} → ${newStatus.label}');
     notifyListeners();
+  }
+
+  /// Updates an existing trip's editable fields while preserving its server-owned
+  /// version and trip code. Queues a fresh outbox upsert.
+  TripRecord updateTrip({
+    required String tripId,
+    required DateTime tripDate,
+    DateTime? plannedAt,
+    required TripCategory tripCategory,
+    required TripStatus status,
+    LocationType? pickupLocationType,
+    String? pickupCustomerId,
+    String? pickupCompanyId,
+    required String pickupCompanyName,
+    required String pickupAddress,
+    required String pickupContactName,
+    required String pickupPhone,
+    LocationType? destinationLocationType,
+    String? destinationCustomerId,
+    String? destinationCompanyId,
+    required String destinationCompanyName,
+    required String destinationAddress,
+    required String destinationContactName,
+    required String destinationPhone,
+    required List<TripItem> items,
+    required double distanceKm,
+    required double baseCharge,
+    required double additionalCharge,
+    required String notes,
+  }) {
+    final idx = _trips.indexWhere((t) => t.id == tripId);
+    if (idx == -1) {
+      throw ArgumentError('Trip not found.');
+    }
+    final current = _trips[idx];
+    final updated = TripRecord(
+      id: current.id,
+      tripCode: current.tripCode,
+      tripDate: tripDate,
+      plannedAt: plannedAt,
+      tripCategory: tripCategory,
+      pickupCompanyId: pickupCompanyId ?? current.pickupCompanyId,
+      pickupCompanyName: pickupCompanyName.trim(),
+      pickupLocationType: pickupLocationType ?? current.pickupLocationType,
+      pickupCustomerId: pickupCustomerId ?? current.pickupCustomerId,
+      pickupAddress: pickupAddress.trim(),
+      pickupContactName: pickupContactName.trim(),
+      pickupPhone: pickupPhone.trim(),
+      destinationCompanyId: destinationCompanyId ?? current.destinationCompanyId,
+      destinationCompanyName: destinationCompanyName.trim(),
+      destinationLocationType: destinationLocationType ?? current.destinationLocationType,
+      destinationCustomerId: destinationCustomerId ?? current.destinationCustomerId,
+      destinationAddress: destinationAddress.trim(),
+      destinationContactName: destinationContactName.trim(),
+      destinationPhone: destinationPhone.trim(),
+      items: items,
+      distanceKm: distanceKm,
+      baseCharge: baseCharge,
+      additionalCharge: additionalCharge,
+      status: status,
+      notes: notes.trim(),
+      version: current.version, // Server owns version.
+      syncStatus: SyncStatus.pending,
+      updatedAt: DateTime.now(),
+      deletedAt: current.deletedAt,
+    );
+    _trips[idx] = updated;
+    _enqueue('trip', updated.id, 'UPSERT', '${updated.tripCode} (edited)');
+    notifyListeners();
+    return updated;
   }
 
   PaymentRecord addPayment({
@@ -660,9 +730,9 @@ class AppStore extends ChangeNotifier {
       );
     }
     final current = _trips[idx];
+    // PostgreSQL owns record versions; preserve the base version until server ack.
     final deleted = current.copyWith(
       deletedAt: DateTime.now(),
-      version: current.version + 1,
       syncStatus: SyncStatus.pending,
       updatedAt: DateTime.now(),
     );
@@ -728,24 +798,70 @@ class AppStore extends ChangeNotifier {
     final idx = _conflicts.indexWhere((c) => c.id == conflictId);
     if (idx == -1) return;
     final conflict = _conflicts.removeAt(idx);
+    // Always rebase onto the authoritative server version when keeping local
+    // changes so the next OCC-checked upsert matches the server row version.
+    final nextVersion = conflict.remoteVersion;
+    final nextStatus = keepLocal ? SyncStatus.pending : SyncStatus.synced;
 
-    if (conflict.entityType == 'trip') {
-      final tIdx = _trips.indexWhere((t) => t.id == conflict.entityId);
-      if (tIdx != -1) {
-        _trips[tIdx] = _trips[tIdx].copyWith(
-          version: (conflict.remoteVersion > conflict.localVersion
-                  ? conflict.remoteVersion
-                  : conflict.localVersion) +
-              1,
-          syncStatus: keepLocal ? SyncStatus.pending : SyncStatus.synced,
-          updatedAt: DateTime.now(),
-        );
-      }
+    switch (conflict.entityType) {
+      case 'trip':
+        final i = _trips.indexWhere((t) => t.id == conflict.entityId);
+        if (i != -1) {
+          _trips[i] = _trips[i].copyWith(
+            version: nextVersion,
+            syncStatus: nextStatus,
+            updatedAt: DateTime.now(),
+          );
+        }
+      case 'company':
+        final i = _companies.indexWhere((c) => c.id == conflict.entityId);
+        if (i != -1) {
+          _companies[i] = _companies[i].copyWith(
+            version: nextVersion,
+            syncStatus: nextStatus,
+          );
+        }
+      case 'customer':
+        final i = _customers.indexWhere((c) => c.id == conflict.entityId);
+        if (i != -1) {
+          _customers[i] = _customers[i].copyWith(
+            version: nextVersion,
+            syncStatus: nextStatus,
+          );
+        }
+      case 'payment':
+        final i = _payments.indexWhere((p) => p.id == conflict.entityId);
+        if (i != -1) {
+          _payments[i] = _payments[i].copyWith(
+            version: nextVersion,
+            syncStatus: nextStatus,
+          );
+        }
+      case 'fuel_record':
+        final i = _fuelRecords.indexWhere((f) => f.id == conflict.entityId);
+        if (i != -1) {
+          _fuelRecords[i] = _fuelRecords[i].copyWith(
+            version: nextVersion,
+            syncStatus: nextStatus,
+          );
+        }
+      case 'expense':
+        final i = _expenses.indexWhere((e) => e.id == conflict.entityId);
+        if (i != -1) {
+          _expenses[i] = _expenses[i].copyWith(
+            version: nextVersion,
+            syncStatus: nextStatus,
+          );
+        }
     }
 
     if (keepLocal) {
       _enqueue(conflict.entityType, conflict.entityId, 'UPSERT',
           'Conflict resolved (kept local): ${conflict.localSummary}');
+    } else {
+      _outbox.removeWhere(
+        (o) => o.entityType == conflict.entityType && o.entityId == conflict.entityId,
+      );
     }
     _syncLogs.insert(
       0,
@@ -786,6 +902,7 @@ class AppStore extends ChangeNotifier {
                 'location': c.location,
                 'version': c.version,
                 'syncStatus': c.syncStatus.name,
+                'deletedAt': c.deletedAt?.toIso8601String(),
               })
           .toList(),
       'customers': _customers
@@ -796,6 +913,7 @@ class AppStore extends ChangeNotifier {
                 'phone': c.phone,
                 'address': c.address,
                 'notes': c.notes,
+                'version': c.version,
                 'syncStatus': c.syncStatus.name,
                 'deletedAt': c.deletedAt?.toIso8601String(),
               })
@@ -844,7 +962,9 @@ class AppStore extends ChangeNotifier {
                 'amount': p.amount,
                 'method': p.method.name,
                 'referenceNo': p.referenceNo,
+                'version': p.version,
                 'syncStatus': p.syncStatus.name,
+                'deletedAt': p.deletedAt?.toIso8601String(),
               })
           .toList(),
       'fuelRecords': _fuelRecords
@@ -856,7 +976,9 @@ class AppStore extends ChangeNotifier {
                 'pricePerLitre': f.pricePerLitre,
                 'odometerReading': f.odometerReading,
                 'method': f.method.name,
+                'version': f.version,
                 'syncStatus': f.syncStatus.name,
+                'deletedAt': f.deletedAt?.toIso8601String(),
               })
           .toList(),
       'expenses': _expenses
@@ -868,7 +990,9 @@ class AppStore extends ChangeNotifier {
                 'vendor': e.vendor,
                 'amount': e.amount,
                 'method': e.method.name,
+                'version': e.version,
                 'syncStatus': e.syncStatus.name,
+                'deletedAt': e.deletedAt?.toIso8601String(),
               })
           .toList(),
       'outbox': _outbox
@@ -881,6 +1005,18 @@ class AppStore extends ChangeNotifier {
                 'createdAt': o.createdAt.toIso8601String(),
                 'retryCount': o.retryCount,
                 'lastError': o.lastError,
+              })
+          .toList(),
+      'conflicts': _conflicts
+          .map((c) => {
+                'id': c.id,
+                'entityType': c.entityType,
+                'entityId': c.entityId,
+                'localVersion': c.localVersion,
+                'remoteVersion': c.remoteVersion,
+                'localSummary': c.localSummary,
+                'remoteSummary': c.remoteSummary,
+                'detectedAt': c.detectedAt.toIso8601String(),
               })
           .toList(),
     };
@@ -897,6 +1033,7 @@ class AppStore extends ChangeNotifier {
       ..clear()
       ..addAll(((map['companies'] as List<dynamic>?) ?? []).map((raw) {
         final m = raw as Map<String, dynamic>;
+        final del = m['deletedAt'] as String?;
         return CompanyRecord(
           id: m['id'] as String,
           name: m['name'] as String,
@@ -905,6 +1042,7 @@ class AppStore extends ChangeNotifier {
           location: m['location'] as String,
           version: (m['version'] as int?) ?? 1,
           syncStatus: SyncStatus.values.byName(m['syncStatus'] as String),
+          deletedAt: del != null ? DateTime.parse(del) : null,
         );
       }));
 
@@ -922,6 +1060,7 @@ class AppStore extends ChangeNotifier {
           phone: (m['phone'] as String?) ?? '',
           address: (m['address'] as String?) ?? '',
           notes: (m['notes'] as String?) ?? '',
+          version: (m['version'] as int?) ?? 1,
           syncStatus: SyncStatus.values.byName(
             (m['syncStatus'] as String?) ?? SyncStatus.pending.name,
           ),
@@ -987,6 +1126,7 @@ class AppStore extends ChangeNotifier {
       ..clear()
       ..addAll(((map['payments'] as List<dynamic>?) ?? []).map((raw) {
         final m = raw as Map<String, dynamic>;
+        final del = m['deletedAt'] as String?;
         return PaymentRecord(
           id: m['id'] as String,
           tripId: m['tripId'] as String,
@@ -997,9 +1137,11 @@ class AppStore extends ChangeNotifier {
           amount: (m['amount'] as num).toDouble(),
           method: PaymentMethod.values.byName(m['method'] as String),
           referenceNo: (m['referenceNo'] as String?) ?? '',
+          version: (m['version'] as int?) ?? 1,
           syncStatus: SyncStatus.values.byName(
             (m['syncStatus'] as String?) ?? SyncStatus.pending.name,
           ),
+          deletedAt: del != null ? DateTime.parse(del) : null,
         );
       }));
 
@@ -1007,6 +1149,7 @@ class AppStore extends ChangeNotifier {
       ..clear()
       ..addAll(((map['fuelRecords'] as List<dynamic>?) ?? []).map((raw) {
         final m = raw as Map<String, dynamic>;
+        final del = m['deletedAt'] as String?;
         return FuelRecord(
           id: m['id'] as String,
           purchaseDate: DateTime.parse(m['purchaseDate'] as String),
@@ -1017,9 +1160,11 @@ class AppStore extends ChangeNotifier {
           method: PaymentMethod.values.byName(
             (m['method'] as String?) ?? PaymentMethod.cash.name,
           ),
+          version: (m['version'] as int?) ?? 1,
           syncStatus: SyncStatus.values.byName(
             (m['syncStatus'] as String?) ?? SyncStatus.pending.name,
           ),
+          deletedAt: del != null ? DateTime.parse(del) : null,
         );
       }));
 
@@ -1027,6 +1172,7 @@ class AppStore extends ChangeNotifier {
       ..clear()
       ..addAll(((map['expenses'] as List<dynamic>?) ?? []).map((raw) {
         final m = raw as Map<String, dynamic>;
+        final del = m['deletedAt'] as String?;
         return ExpenseRecord(
           id: m['id'] as String,
           expenseDate: DateTime.parse(m['expenseDate'] as String),
@@ -1037,9 +1183,11 @@ class AppStore extends ChangeNotifier {
           method: PaymentMethod.values.byName(
             (m['method'] as String?) ?? PaymentMethod.cash.name,
           ),
+          version: (m['version'] as int?) ?? 1,
           syncStatus: SyncStatus.values.byName(
             (m['syncStatus'] as String?) ?? SyncStatus.pending.name,
           ),
+          deletedAt: del != null ? DateTime.parse(del) : null,
         );
       }));
 
@@ -1056,6 +1204,22 @@ class AppStore extends ChangeNotifier {
           createdAt: DateTime.parse(m['createdAt'] as String),
           retryCount: (m['retryCount'] as int?) ?? 0,
           lastError: m['lastError'] as String?,
+        );
+      }));
+
+    _conflicts
+      ..clear()
+      ..addAll(((map['conflicts'] as List<dynamic>?) ?? []).map((raw) {
+        final m = raw as Map<String, dynamic>;
+        return SyncConflict(
+          id: m['id'] as String,
+          entityType: m['entityType'] as String,
+          entityId: m['entityId'] as String,
+          localVersion: (m['localVersion'] as int?) ?? 1,
+          remoteVersion: (m['remoteVersion'] as int?) ?? 1,
+          localSummary: (m['localSummary'] as String?) ?? '',
+          remoteSummary: (m['remoteSummary'] as String?) ?? '',
+          detectedAt: DateTime.parse(m['detectedAt'] as String),
         );
       }));
 
@@ -1083,14 +1247,15 @@ class AppStore extends ChangeNotifier {
   }
 
   /// Idempotent enqueue: coalesces repeated edits to the same (entityType, entityId)
-  /// so the same record is never queued twice.
+  /// so the same record is never queued twice, while issuing a FRESH operation id
+  /// on every mutation so an older in-flight ack can never delete a newer edit.
   void _enqueue(String type, String id, String op, String summary) {
     final existingIdx = _outbox.indexWhere(
       (o) => o.entityType == type && o.entityId == id,
     );
     if (existingIdx != -1) {
       _outbox[existingIdx] = SyncOutboxItem(
-        id: _outbox[existingIdx].id,
+        id: generateUuidV4(),
         entityType: type,
         entityId: id,
         operation: op,
@@ -1142,7 +1307,37 @@ class AppStore extends ChangeNotifier {
         _ => LocationType.company,
       };
 
-  /// Loads the driver's real records from Supabase PostgreSQL.
+  /// Records a conflict once per (entityType, entityId) without duplicating entries.
+  void _recordConflict({
+    required String entityType,
+    required String entityId,
+    required int localVersion,
+    required int remoteVersion,
+    required String localSummary,
+    required String remoteSummary,
+  }) {
+    final existingIdx = _conflicts.indexWhere(
+      (c) => c.entityType == entityType && c.entityId == entityId,
+    );
+    final entry = SyncConflict(
+      id: existingIdx != -1 ? _conflicts[existingIdx].id : generateUuidV4(),
+      entityType: entityType,
+      entityId: entityId,
+      localVersion: localVersion,
+      remoteVersion: remoteVersion,
+      localSummary: localSummary,
+      remoteSummary: remoteSummary,
+      detectedAt: DateTime.now(),
+    );
+    if (existingIdx != -1) {
+      _conflicts[existingIdx] = entry;
+    } else {
+      _conflicts.add(entry);
+    }
+  }
+
+  /// Reconciles remote PostgreSQL records with local state WITHOUT discarding
+  /// pending Outbox operations or overwriting unsynced local edits.
   void hydrateFromRemote(Map<String, dynamic> data) {
     final rawCompanies = (data['companies'] as List<dynamic>?) ?? [];
     final rawCustomers = (data['customers'] as List<dynamic>?) ?? [];
@@ -1152,43 +1347,121 @@ class AppStore extends ChangeNotifier {
     final rawFuel = (data['fuel_records'] as List<dynamic>?) ?? [];
     final rawExpenses = (data['expenses'] as List<dynamic>?) ?? [];
 
+    Set<String> pendingIdsFor(String entityType) => _outbox
+        .where((o) => o.entityType == entityType)
+        .map((o) => o.entityId)
+        .toSet();
+
+    final pendingCompanies = pendingIdsFor('company');
+    final pendingCustomers = pendingIdsFor('customer');
+    final pendingTrips = pendingIdsFor('trip');
+    final pendingPayments = pendingIdsFor('payment');
+    final pendingFuel = pendingIdsFor('fuel_record');
+    final pendingExpenses = pendingIdsFor('expense');
+
+    final localCompaniesById = {for (final c in _companies) c.id: c};
+    final localCustomersById = {for (final c in _customers) c.id: c};
+    final localTripsById = {for (final t in _trips) t.id: t};
+    final localPaymentsById = {for (final p in _payments) p.id: p};
+    final localFuelById = {for (final f in _fuelRecords) f.id: f};
+    final localExpensesById = {for (final e in _expenses) e.id: e};
+
     final compMap = <String, String>{};
+    final nextCompanies = <CompanyRecord>[];
+    final seenCompanies = <String>{};
+    for (final r in rawCompanies) {
+      final m = r as Map<String, dynamic>;
+      final id = m['id'] as String;
+      seenCompanies.add(id);
+      final remoteVersion = (m['version'] as int?) ?? 1;
+      final del = m['deleted_at'] as String?;
+      final remote = CompanyRecord(
+        id: id,
+        name: m['name'] as String,
+        contactPerson: (m['contact_person'] as String?) ?? '',
+        phone: (m['phone'] as String?) ?? '',
+        location: (m['location'] as String?) ?? '',
+        version: remoteVersion,
+        syncStatus: SyncStatus.synced,
+        deletedAt: del != null ? DateTime.parse(del) : null,
+      );
+      if (pendingCompanies.contains(id) && localCompaniesById.containsKey(id)) {
+        var local = localCompaniesById[id]!;
+        if (remoteVersion > local.version) {
+          local = local.copyWith(syncStatus: SyncStatus.conflict);
+          _recordConflict(
+            entityType: 'company',
+            entityId: id,
+            localVersion: local.version,
+            remoteVersion: remoteVersion,
+            localSummary: 'Local: ${local.name} (v${local.version})',
+            remoteSummary: 'Server: ${remote.name} (v$remoteVersion)',
+          );
+        }
+        nextCompanies.add(local);
+        compMap[id] = local.name;
+      } else {
+        nextCompanies.add(remote);
+        compMap[id] = remote.name;
+      }
+    }
+    for (final local in _companies) {
+      if (pendingCompanies.contains(local.id) && !seenCompanies.contains(local.id)) {
+        nextCompanies.add(local);
+        compMap[local.id] = local.name;
+      }
+    }
     _companies
       ..clear()
-      ..addAll(rawCompanies.map((r) {
-        final m = r as Map<String, dynamic>;
-        final id = m['id'] as String;
-        final name = m['name'] as String;
-        compMap[id] = name;
-        return CompanyRecord(
-          id: id,
-          name: name,
-          contactPerson: (m['contact_person'] as String?) ?? '',
-          phone: (m['phone'] as String?) ?? '',
-          location: (m['location'] as String?) ?? '',
-          version: (m['version'] as int?) ?? 1,
-          syncStatus: SyncStatus.synced,
-        );
-      }));
+      ..addAll(nextCompanies);
 
+    final nextCustomers = <CustomerRecord>[];
+    final seenCustomers = <String>{};
+    for (final r in rawCustomers) {
+      final m = r as Map<String, dynamic>;
+      final id = m['id'] as String;
+      seenCustomers.add(id);
+      final remoteVersion = (m['version'] as int?) ?? 1;
+      final del = m['deleted_at'] as String?;
+      final remote = CustomerRecord(
+        id: id,
+        customerType: (m['customer_type'] as String?) == 'business'
+            ? CustomerType.business
+            : CustomerType.individual,
+        customerName: m['customer_name'] as String,
+        phone: (m['phone'] as String?) ?? '',
+        address: (m['address'] as String?) ?? '',
+        notes: (m['notes'] as String?) ?? '',
+        version: remoteVersion,
+        syncStatus: SyncStatus.synced,
+        deletedAt: del != null ? DateTime.parse(del) : null,
+      );
+      if (pendingCustomers.contains(id) && localCustomersById.containsKey(id)) {
+        var local = localCustomersById[id]!;
+        if (remoteVersion > local.version) {
+          local = local.copyWith(syncStatus: SyncStatus.conflict);
+          _recordConflict(
+            entityType: 'customer',
+            entityId: id,
+            localVersion: local.version,
+            remoteVersion: remoteVersion,
+            localSummary: 'Local: ${local.customerName} (v${local.version})',
+            remoteSummary: 'Server: ${remote.customerName} (v$remoteVersion)',
+          );
+        }
+        nextCustomers.add(local);
+      } else {
+        nextCustomers.add(remote);
+      }
+    }
+    for (final local in _customers) {
+      if (pendingCustomers.contains(local.id) && !seenCustomers.contains(local.id)) {
+        nextCustomers.add(local);
+      }
+    }
     _customers
       ..clear()
-      ..addAll(rawCustomers.map((r) {
-        final m = r as Map<String, dynamic>;
-        final del = m['deleted_at'] as String?;
-        return CustomerRecord(
-          id: m['id'] as String,
-          customerType: (m['customer_type'] as String?) == 'business'
-              ? CustomerType.business
-              : CustomerType.individual,
-          customerName: m['customer_name'] as String,
-          phone: (m['phone'] as String?) ?? '',
-          address: (m['address'] as String?) ?? '',
-          notes: (m['notes'] as String?) ?? '',
-          syncStatus: SyncStatus.synced,
-          deletedAt: del != null ? DateTime.parse(del) : null,
-        );
-      }));
+      ..addAll(nextCustomers);
 
     final itemsByTrip = <String, List<TripItem>>{};
     for (final r in rawItems) {
@@ -1206,132 +1479,261 @@ class AppStore extends ChangeNotifier {
 
     final tripCodeById = <String, String>{};
     final tripNameById = <String, String>{};
-    _trips
-      ..clear()
-      ..addAll(rawTrips.map((r) {
-        final m = r as Map<String, dynamic>;
-        final id = m['id'] as String;
-        final code = m['trip_code'] as String;
-        final pickupCompId = (m['pickup_company_id'] as String?) ?? '';
-        final destCompId = (m['destination_company_id'] as String?) ?? '';
-        final pickupName = (m['pickup_location_name'] as String?) ??
-            compMap[pickupCompId] ??
-            (m['pickup_location'] as String?) ??
-            'Pickup';
-        final destName = (m['destination_location_name'] as String?) ??
-            compMap[destCompId] ??
-            (m['destination_location'] as String?) ??
-            'Destination';
-        final del = m['deleted_at'] as String?;
-        final updated = m['updated_at'] as String?;
-        final plannedRaw = (m['planned_at'] as String?) ?? (m['start_time'] as String?);
+    final nextTrips = <TripRecord>[];
+    final seenTrips = <String>{};
+    for (final r in rawTrips) {
+      final m = r as Map<String, dynamic>;
+      final id = m['id'] as String;
+      seenTrips.add(id);
+      final code = m['trip_code'] as String;
+      final remoteVersion = (m['version'] as int?) ?? 1;
+      final pickupCompId = (m['pickup_company_id'] as String?) ?? '';
+      final destCompId = (m['destination_company_id'] as String?) ?? '';
+      final pickupName = (m['pickup_location_name'] as String?) ??
+          compMap[pickupCompId] ??
+          (m['pickup_location'] as String?) ??
+          'Pickup';
+      final destName = (m['destination_location_name'] as String?) ??
+          compMap[destCompId] ??
+          (m['destination_location'] as String?) ??
+          'Destination';
+      final del = m['deleted_at'] as String?;
+      final updated = m['updated_at'] as String?;
+      final plannedRaw = (m['planned_at'] as String?) ?? (m['start_time'] as String?);
+      final remote = TripRecord(
+        id: id,
+        tripCode: code,
+        tripDate: DateTime.parse(m['trip_date'] as String),
+        plannedAt: plannedRaw != null && plannedRaw.isNotEmpty
+            ? DateTime.tryParse(plannedRaw)?.toLocal()
+            : null,
+        tripCategory: _parseTripCategory(m['trip_category'] as String?),
+        pickupCompanyId: pickupCompId,
+        pickupCompanyName: pickupName,
+        pickupLocationType: _parseLocationType(m['pickup_location_type'] as String?),
+        pickupCustomerId: m['pickup_customer_id'] as String?,
+        pickupAddress: (m['pickup_address'] as String?) ?? (m['pickup_location'] as String?) ?? '',
+        pickupContactName: (m['pickup_contact_name'] as String?) ?? '',
+        pickupPhone: (m['pickup_phone'] as String?) ?? '',
+        destinationCompanyId: destCompId,
+        destinationCompanyName: destName,
+        destinationLocationType: _parseLocationType(m['destination_location_type'] as String?),
+        destinationCustomerId: m['destination_customer_id'] as String?,
+        destinationAddress: (m['destination_address'] as String?) ?? (m['destination_location'] as String?) ?? '',
+        destinationContactName: (m['destination_contact_name'] as String?) ?? '',
+        destinationPhone: (m['destination_phone'] as String?) ?? '',
+        items: itemsByTrip[id] ?? const [],
+        distanceKm: (m['distance_km'] as num?)?.toDouble() ?? 0,
+        baseCharge: (m['base_charge'] as num?)?.toDouble() ?? 0,
+        additionalCharge: (m['additional_charge'] as num?)?.toDouble() ?? 0,
+        status: _parseTripStatus(m['status'] as String?),
+        notes: (m['notes'] as String?) ?? '',
+        version: remoteVersion,
+        syncStatus: SyncStatus.synced,
+        updatedAt: updated != null ? DateTime.parse(updated) : DateTime.now(),
+        deletedAt: del != null ? DateTime.parse(del) : null,
+      );
+      if (pendingTrips.contains(id) && localTripsById.containsKey(id)) {
+        var local = localTripsById[id]!;
+        if (remoteVersion > local.version) {
+          local = local.copyWith(syncStatus: SyncStatus.conflict);
+          _recordConflict(
+            entityType: 'trip',
+            entityId: id,
+            localVersion: local.version,
+            remoteVersion: remoteVersion,
+            localSummary: 'Local: ${local.tripCode} (${local.status.label}, ₹${local.totalRevenue}, v${local.version})',
+            remoteSummary: 'Server: ${remote.tripCode} (${remote.status.label}, ₹${remote.totalRevenue}, v$remoteVersion)',
+          );
+        }
+        nextTrips.add(local);
+        tripCodeById[id] = local.tripCode;
+        tripNameById[id] = local.pickupCompanyName;
+      } else {
+        nextTrips.add(remote);
         tripCodeById[id] = code;
         tripNameById[id] = pickupName;
-        return TripRecord(
-          id: id,
-          tripCode: code,
-          tripDate: DateTime.parse(m['trip_date'] as String),
-          plannedAt: plannedRaw != null && plannedRaw.isNotEmpty
-              ? DateTime.tryParse(plannedRaw)?.toLocal()
-              : null,
-          tripCategory: _parseTripCategory(m['trip_category'] as String?),
-          pickupCompanyId: pickupCompId,
-          pickupCompanyName: pickupName,
-          pickupLocationType: _parseLocationType(m['pickup_location_type'] as String?),
-          pickupCustomerId: m['pickup_customer_id'] as String?,
-          pickupAddress: (m['pickup_address'] as String?) ?? (m['pickup_location'] as String?) ?? '',
-          pickupContactName: (m['pickup_contact_name'] as String?) ?? '',
-          pickupPhone: (m['pickup_phone'] as String?) ?? '',
-          destinationCompanyId: destCompId,
-          destinationCompanyName: destName,
-          destinationLocationType: _parseLocationType(m['destination_location_type'] as String?),
-          destinationCustomerId: m['destination_customer_id'] as String?,
-          destinationAddress: (m['destination_address'] as String?) ?? (m['destination_location'] as String?) ?? '',
-          destinationContactName: (m['destination_contact_name'] as String?) ?? '',
-          destinationPhone: (m['destination_phone'] as String?) ?? '',
-          items: itemsByTrip[id] ?? const [],
-          distanceKm: (m['distance_km'] as num?)?.toDouble() ?? 0,
-          baseCharge: (m['base_charge'] as num?)?.toDouble() ?? 0,
-          additionalCharge: (m['additional_charge'] as num?)?.toDouble() ?? 0,
-          status: _parseTripStatus(m['status'] as String?),
-          notes: (m['notes'] as String?) ?? '',
-          version: (m['version'] as int?) ?? 1,
-          syncStatus: SyncStatus.synced,
-          updatedAt: updated != null ? DateTime.parse(updated) : DateTime.now(),
-          deletedAt: del != null ? DateTime.parse(del) : null,
-        );
-      }));
+      }
+    }
+    for (final local in _trips) {
+      if (pendingTrips.contains(local.id) && !seenTrips.contains(local.id)) {
+        nextTrips.add(local);
+        tripCodeById[local.id] = local.tripCode;
+        tripNameById[local.id] = local.pickupCompanyName;
+      }
+    }
+    _trips
+      ..clear()
+      ..addAll(nextTrips);
     _tripCounter = _trips.fold<int>(0, (maxVal, t) {
       final parts = t.tripCode.split('-');
       final n = parts.length >= 3 ? int.tryParse(parts.last) : null;
       return (n != null && n > maxVal) ? n : maxVal;
     });
 
+    final nextPayments = <PaymentRecord>[];
+    final seenPayments = <String>{};
+    for (final r in rawPayments) {
+      final m = r as Map<String, dynamic>;
+      final id = m['id'] as String;
+      seenPayments.add(id);
+      final tid = m['trip_id'] as String;
+      final cid = (m['company_id'] as String?) ?? '';
+      final remoteVersion = (m['version'] as int?) ?? 1;
+      final del = m['deleted_at'] as String?;
+      final remote = PaymentRecord(
+        id: id,
+        tripId: tid,
+        tripCode: tripCodeById[tid] ?? '',
+        companyId: cid,
+        companyName: compMap[cid] ?? tripNameById[tid] ?? '',
+        paymentDate: DateTime.parse(m['payment_date'] as String),
+        amount: (m['amount'] as num).toDouble(),
+        method: _parsePaymentMethod(m['payment_method'] as String?),
+        referenceNo: (m['reference_no'] as String?) ?? '',
+        version: remoteVersion,
+        syncStatus: SyncStatus.synced,
+        deletedAt: del != null ? DateTime.parse(del) : null,
+      );
+      if (pendingPayments.contains(id) && localPaymentsById.containsKey(id)) {
+        var local = localPaymentsById[id]!;
+        if (remoteVersion > local.version) {
+          local = local.copyWith(syncStatus: SyncStatus.conflict);
+          _recordConflict(
+            entityType: 'payment',
+            entityId: id,
+            localVersion: local.version,
+            remoteVersion: remoteVersion,
+            localSummary: 'Local: ₹${local.amount} (${local.tripCode}, v${local.version})',
+            remoteSummary: 'Server: ₹${remote.amount} (${remote.tripCode}, v$remoteVersion)',
+          );
+        }
+        nextPayments.add(local);
+      } else {
+        nextPayments.add(remote);
+      }
+    }
+    for (final local in _payments) {
+      if (pendingPayments.contains(local.id) && !seenPayments.contains(local.id)) {
+        nextPayments.add(local);
+      }
+    }
     _payments
       ..clear()
-      ..addAll(rawPayments.map((r) {
-        final m = r as Map<String, dynamic>;
-        final tid = m['trip_id'] as String;
-        final cid = (m['company_id'] as String?) ?? '';
-        return PaymentRecord(
-          id: m['id'] as String,
-          tripId: tid,
-          tripCode: tripCodeById[tid] ?? '',
-          companyId: cid,
-          companyName: compMap[cid] ?? tripNameById[tid] ?? '',
-          paymentDate: DateTime.parse(m['payment_date'] as String),
-          amount: (m['amount'] as num).toDouble(),
-          method: _parsePaymentMethod(m['payment_method'] as String?),
-          referenceNo: (m['reference_no'] as String?) ?? '',
-          syncStatus: SyncStatus.synced,
-        );
-      }));
+      ..addAll(nextPayments);
 
+    final nextFuel = <FuelRecord>[];
+    final seenFuel = <String>{};
+    for (final r in rawFuel) {
+      final m = r as Map<String, dynamic>;
+      final id = m['id'] as String;
+      seenFuel.add(id);
+      final remoteVersion = (m['version'] as int?) ?? 1;
+      final del = m['deleted_at'] as String?;
+      final remote = FuelRecord(
+        id: id,
+        purchaseDate: DateTime.parse(m['purchase_date'] as String),
+        fuelStation: (m['fuel_station'] as String?) ?? '',
+        litres: (m['litres'] as num).toDouble(),
+        pricePerLitre: (m['price_per_litre'] as num).toDouble(),
+        odometerReading: (m['odometer_reading'] as num?)?.toDouble(),
+        method: _parsePaymentMethod(m['payment_method'] as String?),
+        version: remoteVersion,
+        syncStatus: SyncStatus.synced,
+        deletedAt: del != null ? DateTime.parse(del) : null,
+      );
+      if (pendingFuel.contains(id) && localFuelById.containsKey(id)) {
+        var local = localFuelById[id]!;
+        if (remoteVersion > local.version) {
+          local = local.copyWith(syncStatus: SyncStatus.conflict);
+          _recordConflict(
+            entityType: 'fuel_record',
+            entityId: id,
+            localVersion: local.version,
+            remoteVersion: remoteVersion,
+            localSummary: 'Local: ${local.litres}L @ ${local.fuelStation} (v${local.version})',
+            remoteSummary: 'Server: ${remote.litres}L @ ${remote.fuelStation} (v$remoteVersion)',
+          );
+        }
+        nextFuel.add(local);
+      } else {
+        nextFuel.add(remote);
+      }
+    }
+    for (final local in _fuelRecords) {
+      if (pendingFuel.contains(local.id) && !seenFuel.contains(local.id)) {
+        nextFuel.add(local);
+      }
+    }
     _fuelRecords
       ..clear()
-      ..addAll(rawFuel.map((r) {
-        final m = r as Map<String, dynamic>;
-        return FuelRecord(
-          id: m['id'] as String,
-          purchaseDate: DateTime.parse(m['purchase_date'] as String),
-          fuelStation: (m['fuel_station'] as String?) ?? '',
-          litres: (m['litres'] as num).toDouble(),
-          pricePerLitre: (m['price_per_litre'] as num).toDouble(),
-          odometerReading: (m['odometer_reading'] as num?)?.toDouble(),
-          method: _parsePaymentMethod(m['payment_method'] as String?),
-          syncStatus: SyncStatus.synced,
-        );
-      }));
+      ..addAll(nextFuel);
 
+    final nextExpenses = <ExpenseRecord>[];
+    final seenExpenses = <String>{};
+    for (final r in rawExpenses) {
+      final m = r as Map<String, dynamic>;
+      final id = m['id'] as String;
+      seenExpenses.add(id);
+      final remoteVersion = (m['version'] as int?) ?? 1;
+      final del = m['deleted_at'] as String?;
+      final remote = ExpenseRecord(
+        id: id,
+        expenseDate: DateTime.parse(m['expense_date'] as String),
+        category: (m['category'] as String?) ?? 'Other',
+        description: (m['description'] as String?) ?? '',
+        vendor: (m['vendor'] as String?) ?? '',
+        amount: (m['amount'] as num).toDouble(),
+        method: _parsePaymentMethod(m['payment_method'] as String?),
+        version: remoteVersion,
+        syncStatus: SyncStatus.synced,
+        deletedAt: del != null ? DateTime.parse(del) : null,
+      );
+      if (pendingExpenses.contains(id) && localExpensesById.containsKey(id)) {
+        var local = localExpensesById[id]!;
+        if (remoteVersion > local.version) {
+          local = local.copyWith(syncStatus: SyncStatus.conflict);
+          _recordConflict(
+            entityType: 'expense',
+            entityId: id,
+            localVersion: local.version,
+            remoteVersion: remoteVersion,
+            localSummary: 'Local: ${local.category} ₹${local.amount} (v${local.version})',
+            remoteSummary: 'Server: ${remote.category} ₹${remote.amount} (v$remoteVersion)',
+          );
+        }
+        nextExpenses.add(local);
+      } else {
+        nextExpenses.add(remote);
+      }
+    }
+    for (final local in _expenses) {
+      if (pendingExpenses.contains(local.id) && !seenExpenses.contains(local.id)) {
+        nextExpenses.add(local);
+      }
+    }
     _expenses
       ..clear()
-      ..addAll(rawExpenses.map((r) {
-        final m = r as Map<String, dynamic>;
-        return ExpenseRecord(
-          id: m['id'] as String,
-          expenseDate: DateTime.parse(m['expense_date'] as String),
-          category: (m['category'] as String?) ?? 'Other',
-          description: (m['description'] as String?) ?? '',
-          vendor: (m['vendor'] as String?) ?? '',
-          amount: (m['amount'] as num).toDouble(),
-          method: _parsePaymentMethod(m['payment_method'] as String?),
-          syncStatus: SyncStatus.synced,
-        );
-      }));
+      ..addAll(nextExpenses);
 
-    _outbox.clear();
+    // IMPORTANT: Never clear _outbox during remote hydration.
+    // Pending offline operations remain queued until confirmed by the server.
     _lastSyncedAt = DateTime.now();
+    final pendingNote = _outbox.isEmpty ? '' : ' (${_outbox.length} pending local change(s) preserved)';
     _syncLogs.insert(
       0,
       SyncLogEntry(
         timestamp: _lastSyncedAt!,
-        message: 'Loaded ${_trips.length} trip(s), ${_payments.length} payment(s) from PostgreSQL.',
+        message: 'Loaded ${rawTrips.length} trip(s), ${rawPayments.length} payment(s) from PostgreSQL$pendingNote.',
       ),
     );
     notifyListeners();
   }
 
-  Future<int> syncNow() async {
+  Future<int> syncNow({
+    Future<Map<String, dynamic>> Function(String entityType, Map<String, dynamic> payload)?
+        upsertHandler,
+  }) async {
     if (!_isOnline) {
       _syncLogs.insert(
         0,
@@ -1371,8 +1773,9 @@ class AppStore extends ChangeNotifier {
       return 0;
     }
 
-    // 1. FastAPI JWT sync (preferred Option B backend)
-    final useFastApi = ApiClient.isConfigured && ApiClient.isAuthenticated;
+    // 1. FastAPI JWT sync (preferred Option B backend) or injected test handler
+    final useCustomHandler = upsertHandler != null;
+    final useFastApi = useCustomHandler || (ApiClient.isConfigured && ApiClient.isAuthenticated);
     // 2. Fallback: direct Supabase PostgreSQL sync during staged transition
     final useSupabase = !useFastApi && SupabaseService.isReady && SupabaseService.currentUser != null;
 
@@ -1388,11 +1791,78 @@ class AppStore extends ChangeNotifier {
       final pending = List<SyncOutboxItem>.from(_outbox)
         ..sort((a, b) => (order[a.entityType] ?? 9).compareTo(order[b.entityType] ?? 9));
 
-      final succeededIds = <String>{};
+      final succeededOpIds = <String>{};
+      final succeededEntityKeys = <String>{};
       final failed = <SyncOutboxItem>[];
 
       String isoDate(DateTime d) =>
           '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+      String? nullableUuid(String? raw) => (raw == null || raw.trim().isEmpty) ? null : raw.trim();
+
+      void applyServerAck(String entityType, String entityId, Map<String, dynamic> ack) {
+        final serverVersion = (ack['version'] as num?)?.toInt();
+        final serverUpdatedRaw = ack['updated_at'] as String?;
+        final serverUpdated = serverUpdatedRaw != null ? DateTime.tryParse(serverUpdatedRaw) : null;
+        if (serverVersion == null && serverUpdated == null) return;
+        switch (entityType) {
+          case 'company':
+            final i = _companies.indexWhere((c) => c.id == entityId);
+            if (i != -1 && serverVersion != null) {
+              _companies[i] = _companies[i].copyWith(version: serverVersion);
+            }
+          case 'customer':
+            final i = _customers.indexWhere((c) => c.id == entityId);
+            if (i != -1 && serverVersion != null) {
+              _customers[i] = _customers[i].copyWith(version: serverVersion);
+            }
+          case 'trip':
+            final i = _trips.indexWhere((t) => t.id == entityId);
+            if (i != -1) {
+              _trips[i] = _trips[i].copyWith(
+                version: serverVersion ?? _trips[i].version,
+                updatedAt: serverUpdated ?? _trips[i].updatedAt,
+              );
+            }
+          case 'payment':
+            final i = _payments.indexWhere((p) => p.id == entityId);
+            if (i != -1 && serverVersion != null) {
+              _payments[i] = _payments[i].copyWith(version: serverVersion);
+            }
+          case 'fuel_record':
+            final i = _fuelRecords.indexWhere((f) => f.id == entityId);
+            if (i != -1 && serverVersion != null) {
+              _fuelRecords[i] = _fuelRecords[i].copyWith(version: serverVersion);
+            }
+          case 'expense':
+            final i = _expenses.indexWhere((e) => e.id == entityId);
+            if (i != -1 && serverVersion != null) {
+              _expenses[i] = _expenses[i].copyWith(version: serverVersion);
+            }
+        }
+      }
+
+      void markEntityConflict(String entityType, String entityId) {
+        switch (entityType) {
+          case 'company':
+            final i = _companies.indexWhere((c) => c.id == entityId);
+            if (i != -1) _companies[i] = _companies[i].copyWith(syncStatus: SyncStatus.conflict);
+          case 'customer':
+            final i = _customers.indexWhere((c) => c.id == entityId);
+            if (i != -1) _customers[i] = _customers[i].copyWith(syncStatus: SyncStatus.conflict);
+          case 'trip':
+            final i = _trips.indexWhere((t) => t.id == entityId);
+            if (i != -1) _trips[i] = _trips[i].copyWith(syncStatus: SyncStatus.conflict);
+          case 'payment':
+            final i = _payments.indexWhere((p) => p.id == entityId);
+            if (i != -1) _payments[i] = _payments[i].copyWith(syncStatus: SyncStatus.conflict);
+          case 'fuel_record':
+            final i = _fuelRecords.indexWhere((f) => f.id == entityId);
+            if (i != -1) _fuelRecords[i] = _fuelRecords[i].copyWith(syncStatus: SyncStatus.conflict);
+          case 'expense':
+            final i = _expenses.indexWhere((e) => e.id == entityId);
+            if (i != -1) _expenses[i] = _expenses[i].copyWith(syncStatus: SyncStatus.conflict);
+        }
+      }
 
       for (final item in pending) {
         try {
@@ -1408,6 +1878,8 @@ class AppStore extends ChangeNotifier {
                     'contact_person': rec.contactPerson.isEmpty ? null : rec.contactPerson,
                     'phone': rec.phone.isEmpty ? null : rec.phone,
                     'location': rec.location.isEmpty ? null : rec.location,
+                    'version': rec.version,
+                    'deleted_at': rec.deletedAt?.toIso8601String(),
                   };
                 }
               case 'customer':
@@ -1420,6 +1892,7 @@ class AppStore extends ChangeNotifier {
                     'phone': rec.phone.isEmpty ? null : rec.phone,
                     'address': rec.address.isEmpty ? null : rec.address,
                     'notes': rec.notes.isEmpty ? null : rec.notes,
+                    'version': rec.version,
                     'deleted_at': rec.deletedAt?.toIso8601String(),
                   };
                 }
@@ -1433,15 +1906,17 @@ class AppStore extends ChangeNotifier {
                     'start_time': rec.plannedAt?.toUtc().toIso8601String(),
                     'planned_at': rec.plannedAt?.toUtc().toIso8601String(),
                     'trip_category': rec.tripCategory.label,
+                    'pickup_company_id': nullableUuid(rec.pickupCompanyId),
                     'pickup_location_type': rec.pickupLocationType.name,
-                    'pickup_customer_id': rec.pickupCustomerId,
+                    'pickup_customer_id': nullableUuid(rec.pickupCustomerId),
                     'pickup_location_name': rec.pickupCompanyName,
                     'pickup_location': rec.pickupAddress,
                     'pickup_address': rec.pickupAddress,
                     'pickup_contact_name': rec.pickupContactName.isEmpty ? null : rec.pickupContactName,
                     'pickup_phone': rec.pickupPhone.isEmpty ? null : rec.pickupPhone,
+                    'destination_company_id': nullableUuid(rec.destinationCompanyId),
                     'destination_location_type': rec.destinationLocationType.name,
-                    'destination_customer_id': rec.destinationCustomerId,
+                    'destination_customer_id': nullableUuid(rec.destinationCustomerId),
                     'destination_location_name': rec.destinationCompanyName,
                     'destination_location': rec.destinationAddress,
                     'destination_address': rec.destinationAddress,
@@ -1453,6 +1928,7 @@ class AppStore extends ChangeNotifier {
                     'total_revenue': rec.totalRevenue,
                     'status': rec.status.label,
                     'notes': rec.notes.isEmpty ? null : rec.notes,
+                    'version': rec.version,
                     'deleted_at': rec.deletedAt?.toIso8601String(),
                     'items': rec.items.map((i) => i.toJson()).toList(),
                   };
@@ -1463,10 +1939,13 @@ class AppStore extends ChangeNotifier {
                   payload = {
                     'id': rec.id,
                     'trip_id': rec.tripId,
+                    'company_id': nullableUuid(rec.companyId),
                     'payment_date': isoDate(rec.paymentDate),
                     'amount': rec.amount,
                     'payment_method': rec.method.label,
                     'reference_no': rec.referenceNo.isEmpty ? null : rec.referenceNo,
+                    'version': rec.version,
+                    'deleted_at': rec.deletedAt?.toIso8601String(),
                   };
                 }
               case 'fuel_record':
@@ -1481,6 +1960,8 @@ class AppStore extends ChangeNotifier {
                     'total_amount': rec.totalAmount,
                     'odometer_reading': rec.odometerReading,
                     'payment_method': rec.method.label,
+                    'version': rec.version,
+                    'deleted_at': rec.deletedAt?.toIso8601String(),
                   };
                 }
               case 'expense':
@@ -1494,35 +1975,89 @@ class AppStore extends ChangeNotifier {
                     'vendor': rec.vendor.isEmpty ? null : rec.vendor,
                     'amount': rec.amount,
                     'payment_method': rec.method.label,
+                    'version': rec.version,
+                    'deleted_at': rec.deletedAt?.toIso8601String(),
                   };
                 }
             }
             if (payload != null) {
-              await ApiClient.upsertEntity(item.entityType, payload);
+              final ack = upsertHandler != null
+                  ? await upsertHandler(item.entityType, payload)
+                  : await ApiClient.upsertEntity(item.entityType, payload);
+              applyServerAck(item.entityType, item.entityId, ack);
+              succeededOpIds.add(item.id);
+              succeededEntityKeys.add('${item.entityType}:${item.entityId}');
+            } else {
+              // Local record is missing; retain outbox entry rather than silently dropping it.
+              failed.add(item.copyWith(
+                retryCount: item.retryCount + 1,
+                lastError: 'Local record ${item.entityType}:${item.entityId} not found in store.',
+              ));
             }
           } else {
+            var uploaded = false;
             switch (item.entityType) {
               case 'company':
                 final rec = _companies.where((c) => c.id == item.entityId).firstOrNull;
-                if (rec != null) await SupabaseService.upsertCompany(rec);
+                if (rec != null) {
+                  await SupabaseService.upsertCompany(rec);
+                  uploaded = true;
+                }
               case 'customer':
                 final rec = _customers.where((c) => c.id == item.entityId).firstOrNull;
-                if (rec != null) await SupabaseService.upsertCustomer(rec);
+                if (rec != null) {
+                  await SupabaseService.upsertCustomer(rec);
+                  uploaded = true;
+                }
               case 'trip':
                 final rec = _trips.where((t) => t.id == item.entityId).firstOrNull;
-                if (rec != null) await SupabaseService.upsertTripWithItems(rec);
+                if (rec != null) {
+                  await SupabaseService.upsertTripWithItems(rec);
+                  uploaded = true;
+                }
               case 'payment':
                 final rec = _payments.where((p) => p.id == item.entityId).firstOrNull;
-                if (rec != null) await SupabaseService.upsertPayment(rec);
+                if (rec != null) {
+                  await SupabaseService.upsertPayment(rec);
+                  uploaded = true;
+                }
               case 'fuel_record':
                 final rec = _fuelRecords.where((f) => f.id == item.entityId).firstOrNull;
-                if (rec != null) await SupabaseService.upsertFuelRecord(rec);
+                if (rec != null) {
+                  await SupabaseService.upsertFuelRecord(rec);
+                  uploaded = true;
+                }
               case 'expense':
                 final rec = _expenses.where((e) => e.id == item.entityId).firstOrNull;
-                if (rec != null) await SupabaseService.upsertExpense(rec);
+                if (rec != null) {
+                  await SupabaseService.upsertExpense(rec);
+                  uploaded = true;
+                }
+            }
+            if (uploaded) {
+              succeededOpIds.add(item.id);
+              succeededEntityKeys.add('${item.entityType}:${item.entityId}');
+            } else {
+              failed.add(item.copyWith(
+                retryCount: item.retryCount + 1,
+                lastError: 'Local record ${item.entityType}:${item.entityId} not found in store.',
+              ));
             }
           }
-          succeededIds.add(item.entityId);
+        } on SyncConflictException catch (conflictErr) {
+          markEntityConflict(conflictErr.entityType, conflictErr.entityId);
+          _recordConflict(
+            entityType: conflictErr.entityType,
+            entityId: conflictErr.entityId,
+            localVersion: conflictErr.clientVersion,
+            remoteVersion: conflictErr.serverVersion,
+            localSummary: item.summary,
+            remoteSummary: 'Server v${conflictErr.serverVersion}: ${conflictErr.message}',
+          );
+          failed.add(item.copyWith(
+            retryCount: item.retryCount + 1,
+            lastError: conflictErr.message,
+          ));
         } catch (err) {
           failed.add(item.copyWith(
             retryCount: item.retryCount + 1,
@@ -1531,10 +2066,29 @@ class AppStore extends ChangeNotifier {
         }
       }
 
-      _markSynced(succeededIds);
+      // Remove ONLY the exact outbox operation IDs confirmed by the server.
+      // Any edit made while an upload was in flight received a fresh operation id
+      // and is preserved untouched.
+      final failedByOpId = {
+        for (final f in failed) f.id: f,
+      };
+      final nextOutbox = <SyncOutboxItem>[];
+      for (final existing in _outbox) {
+        if (succeededOpIds.contains(existing.id)) {
+          continue;
+        }
+        if (failedByOpId.containsKey(existing.id)) {
+          nextOutbox.add(failedByOpId[existing.id]!);
+        } else {
+          nextOutbox.add(existing);
+        }
+      }
       _outbox
         ..clear()
-        ..addAll(failed);
+        ..addAll(nextOutbox);
+
+      // Only mark entities as synced if no pending operation remains for them.
+      _markSyncedByEntityKeys(succeededEntityKeys);
       _lastSyncedAt = DateTime.now();
       _isSyncing = false;
       _syncLogs.insert(
@@ -1542,13 +2096,13 @@ class AppStore extends ChangeNotifier {
         SyncLogEntry(
           timestamp: _lastSyncedAt!,
           message: failed.isEmpty
-              ? 'Synced ${succeededIds.length} record(s) to ${useFastApi ? 'FastAPI PostgreSQL' : 'Supabase PostgreSQL'}.'
-              : 'Synced ${succeededIds.length} record(s); ${failed.length} failed and retained for retry.',
+              ? 'Synced ${succeededOpIds.length} record(s) to ${useFastApi ? 'FastAPI PostgreSQL' : 'Supabase PostgreSQL'}.'
+              : 'Synced ${succeededOpIds.length} record(s); ${failed.length} failed/conflicted and retained for retry.',
           isError: failed.isNotEmpty,
         ),
       );
       notifyListeners();
-      return succeededIds.length;
+      return succeededOpIds.length;
     }
 
     // Fallback when running offline unit tests without --dart-define Supabase config.
@@ -1569,34 +2123,85 @@ class AppStore extends ChangeNotifier {
     return count;
   }
 
-  void _markSynced(Set<String> syncedIds) {
+  void _markSyncedByEntityKeys(Set<String> syncedEntityKeys) {
+    final stillPendingKeys = _outbox.map((o) => '${o.entityType}:${o.entityId}').toSet();
+    bool canMarkSynced(String type, String id, SyncStatus status) =>
+        syncedEntityKeys.contains('$type:$id') &&
+        !stillPendingKeys.contains('$type:$id') &&
+        status != SyncStatus.conflict;
+
     for (var i = 0; i < _trips.length; i++) {
-      if (syncedIds.contains(_trips[i].id) && _trips[i].syncStatus != SyncStatus.conflict) {
+      final rec = _trips[i];
+      if (canMarkSynced('trip', rec.id, rec.syncStatus)) {
+        _trips[i] = rec.copyWith(syncStatus: SyncStatus.synced);
+      }
+    }
+    for (var i = 0; i < _customers.length; i++) {
+      final rec = _customers[i];
+      if (canMarkSynced('customer', rec.id, rec.syncStatus)) {
+        _customers[i] = rec.copyWith(syncStatus: SyncStatus.synced);
+      }
+    }
+    for (var i = 0; i < _companies.length; i++) {
+      final rec = _companies[i];
+      if (canMarkSynced('company', rec.id, rec.syncStatus)) {
+        _companies[i] = rec.copyWith(syncStatus: SyncStatus.synced);
+      }
+    }
+    for (var i = 0; i < _payments.length; i++) {
+      final rec = _payments[i];
+      if (canMarkSynced('payment', rec.id, rec.syncStatus)) {
+        _payments[i] = rec.copyWith(syncStatus: SyncStatus.synced);
+      }
+    }
+    for (var i = 0; i < _fuelRecords.length; i++) {
+      final rec = _fuelRecords[i];
+      if (canMarkSynced('fuel_record', rec.id, rec.syncStatus)) {
+        _fuelRecords[i] = rec.copyWith(syncStatus: SyncStatus.synced);
+      }
+    }
+    for (var i = 0; i < _expenses.length; i++) {
+      final rec = _expenses[i];
+      if (canMarkSynced('expense', rec.id, rec.syncStatus)) {
+        _expenses[i] = rec.copyWith(syncStatus: SyncStatus.synced);
+      }
+    }
+  }
+
+  void _markSynced(Set<String> syncedIds) {
+    final stillPendingIds = _outbox.map((o) => o.entityId).toSet();
+    bool canMark(String id, SyncStatus status) =>
+        syncedIds.contains(id) &&
+        !stillPendingIds.contains(id) &&
+        status != SyncStatus.conflict;
+
+    for (var i = 0; i < _trips.length; i++) {
+      if (canMark(_trips[i].id, _trips[i].syncStatus)) {
         _trips[i] = _trips[i].copyWith(syncStatus: SyncStatus.synced);
       }
     }
     for (var i = 0; i < _customers.length; i++) {
-      if (syncedIds.contains(_customers[i].id)) {
+      if (canMark(_customers[i].id, _customers[i].syncStatus)) {
         _customers[i] = _customers[i].copyWith(syncStatus: SyncStatus.synced);
       }
     }
     for (var i = 0; i < _companies.length; i++) {
-      if (syncedIds.contains(_companies[i].id)) {
+      if (canMark(_companies[i].id, _companies[i].syncStatus)) {
         _companies[i] = _companies[i].copyWith(syncStatus: SyncStatus.synced);
       }
     }
     for (var i = 0; i < _payments.length; i++) {
-      if (syncedIds.contains(_payments[i].id)) {
+      if (canMark(_payments[i].id, _payments[i].syncStatus)) {
         _payments[i] = _payments[i].copyWith(syncStatus: SyncStatus.synced);
       }
     }
     for (var i = 0; i < _fuelRecords.length; i++) {
-      if (syncedIds.contains(_fuelRecords[i].id)) {
+      if (canMark(_fuelRecords[i].id, _fuelRecords[i].syncStatus)) {
         _fuelRecords[i] = _fuelRecords[i].copyWith(syncStatus: SyncStatus.synced);
       }
     }
     for (var i = 0; i < _expenses.length; i++) {
-      if (syncedIds.contains(_expenses[i].id)) {
+      if (canMark(_expenses[i].id, _expenses[i].syncStatus)) {
         _expenses[i] = _expenses[i].copyWith(syncStatus: SyncStatus.synced);
       }
     }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cupertino_ui/cupertino_ui.dart'
     show
         CupertinoLocalizations,
@@ -21,6 +23,7 @@ import 'features/tutorial/tutorial_screen.dart';
 const String _kActiveAccountKey = 'tempotrack_active_account';
 const String _kStorePrefix = 'tempotrack_store_';
 const String _kTutorialPrefix = 'tempotrack_tutorial_done_';
+const String _kPendingRegTutorialPrefix = 'tempotrack_pending_reg_tutorial_';
 const String _kLocaleKey = 'tempotrack_locale';
 const String _kDarkModeKey = 'tempotrack_dark_mode';
 
@@ -71,12 +74,15 @@ class _TempoTrackAppState extends State<TempoTrackApp> {
 
   String _storeKeyFor(String account) => '$_kStorePrefix${account.trim().toLowerCase()}';
   String _tutorialKeyFor(String account) => '$_kTutorialPrefix${account.trim().toLowerCase()}';
+  String _pendingRegTutorialKeyFor(String account) =>
+      '$_kPendingRegTutorialPrefix${account.trim().toLowerCase()}';
 
   Future<void> _completeFirstTimeTutorial() async {
     final account = _activeAccount;
     if (account != null) {
       _prefs ??= await SharedPreferences.getInstance();
       await _prefs?.setBool(_tutorialKeyFor(account), true);
+      await _prefs?.remove(_pendingRegTutorialKeyFor(account));
     }
     if (mounted) {
       setState(() => _showFirstTimeTutorial = false);
@@ -87,6 +93,7 @@ class _TempoTrackAppState extends State<TempoTrackApp> {
     try {
       final prefs = await SharedPreferences.getInstance();
       _prefs = prefs;
+      final savedAccount = (prefs.getString(_kActiveAccountKey) ?? '').trim().toLowerCase();
 
       // Always restore user's saved theme & language preference (even before login).
       final savedLocale = prefs.getString(_kLocaleKey);
@@ -100,10 +107,35 @@ class _TempoTrackAppState extends State<TempoTrackApp> {
 
       // 1. Prefer live FastAPI JWT session when API_BASE_URL is configured.
       if (ApiClient.isConfigured) {
+        // If user has not explicitly signed out, enter their offline/local session
+        // immediately so splash never kicks them back to the Login screen on slow
+        // networks or Render cold starts.
+        if (savedAccount.isNotEmpty) {
+          _activeAccount = savedAccount;
+          _hydrateStoreFor(savedAccount);
+          if (mounted) {
+            setState(() {
+              _showWelcome = false;
+              _isLoggedIn = true;
+              _initialized = true;
+            });
+          }
+          // Silently refresh JWT & sync in the background.
+          unawaited(() async {
+            final restored = await ApiClient.restoreSession();
+            if (restored) {
+              await _syncAndPullFromPostgres();
+            }
+          }());
+          return;
+        }
+
+        // No saved active account (user signed out or fresh install).
         final restored = await ApiClient.restoreSession();
         if (restored && ApiClient.currentUser != null) {
           final email = ((ApiClient.currentUser!['email'] as String?) ?? 'driver').toLowerCase();
           _activeAccount = email;
+          await prefs.setString(_kActiveAccountKey, email);
           _hydrateStoreFor(email);
           if (mounted) {
             setState(() {
@@ -112,7 +144,6 @@ class _TempoTrackAppState extends State<TempoTrackApp> {
               _initialized = true;
             });
           }
-          // Pull latest PostgreSQL records in the background so splash never hangs.
           _syncAndPullFromPostgres();
           return;
         }
@@ -126,6 +157,7 @@ class _TempoTrackAppState extends State<TempoTrackApp> {
       if (SupabaseService.isReady && SupabaseService.currentUser != null) {
         final email = (SupabaseService.currentUser!.email ?? 'driver').toLowerCase();
         _activeAccount = email;
+        await prefs.setString(_kActiveAccountKey, email);
         _hydrateStoreFor(email);
         if (mounted) {
           setState(() {
@@ -134,26 +166,22 @@ class _TempoTrackAppState extends State<TempoTrackApp> {
             _initialized = true;
           });
         }
-        // Pull latest PostgreSQL records in the background so splash never hangs.
         _syncAndPullFromPostgres();
         return;
       }
 
-      // 2. Fallback to saved local session email when running offline/local-only.
-      if (!SupabaseService.isReady) {
-        final savedAccount = prefs.getString(_kActiveAccountKey);
-        if (savedAccount != null && savedAccount.isNotEmpty) {
-          _activeAccount = savedAccount;
-          _hydrateStoreFor(savedAccount);
-          if (mounted) {
-            setState(() {
-              _showWelcome = false;
-              _isLoggedIn = true;
-              _initialized = true;
-            });
-          }
-          return;
+      // 3. Fallback to saved local session email when running offline/signed-in.
+      if (savedAccount.isNotEmpty) {
+        _activeAccount = savedAccount;
+        _hydrateStoreFor(savedAccount);
+        if (mounted) {
+          setState(() {
+            _showWelcome = false;
+            _isLoggedIn = true;
+            _initialized = true;
+          });
         }
+        return;
       }
     } catch (e) {
       SupabaseService.logDebug('Restore session error: $e');
@@ -245,13 +273,20 @@ class _TempoTrackAppState extends State<TempoTrackApp> {
     _activeAccount = normalized;
     _hydrateStoreFor(normalized);
     await _prefs?.setString(_kActiveAccountKey, normalized);
+    final pendingAfterReg = _prefs?.getBool(_pendingRegTutorialKeyFor(normalized)) ?? false;
     final seenTutorial = _prefs?.getBool(_tutorialKeyFor(normalized)) ?? false;
+    final shouldShowTutorial = pendingAfterReg && !seenTutorial;
+    if (shouldShowTutorial) {
+      // Mark consumed immediately so the guide appears strictly once after registration + login.
+      await _prefs?.setBool(_tutorialKeyFor(normalized), true);
+      await _prefs?.remove(_pendingRegTutorialKeyFor(normalized));
+    }
     await _syncAndPullFromPostgres();
     if (mounted) {
       setState(() {
         _showWelcome = false;
         _isLoggedIn = true;
-        _showFirstTimeTutorial = !seenTutorial;
+        _showFirstTimeTutorial = shouldShowTutorial;
       });
     }
   }

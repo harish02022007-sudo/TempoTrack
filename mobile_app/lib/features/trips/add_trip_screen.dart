@@ -5,11 +5,12 @@ import '../../core/models/business_models.dart';
 import '../../core/theme/app_theme.dart';
 
 class _DraftGoodsRow {
+  final String? id;
   final TextEditingController nameCtrl;
   final TextEditingController qtyCtrl;
-  String unit = 'kg';
+  String unit;
 
-  _DraftGoodsRow({String name = '', String qty = '1'})
+  _DraftGoodsRow({this.id, String name = '', String qty = '1', this.unit = 'kg'})
       : nameCtrl = TextEditingController(text: name),
         qtyCtrl = TextEditingController(text: qty);
 
@@ -20,7 +21,8 @@ class _DraftGoodsRow {
 }
 
 class AddTripScreen extends StatefulWidget {
-  const AddTripScreen({super.key});
+  final TripRecord? editingTrip;
+  const AddTripScreen({super.key, this.editingTrip});
 
   @override
   State<AddTripScreen> createState() => _AddTripScreenState();
@@ -28,6 +30,8 @@ class AddTripScreen extends StatefulWidget {
 
 class _AddTripScreenState extends State<AddTripScreen> {
   final _formKey = GlobalKey<FormState>();
+
+  bool get _isEditing => widget.editingTrip != null;
 
   DateTime _tripDate = DateTime.now();
   TimeOfDay _plannedTime = const TimeOfDay(hour: 9, minute: 0);
@@ -37,6 +41,7 @@ class _AddTripScreenState extends State<AddTripScreen> {
   // Pickup (independent location type + saved/one-time customer or company)
   LocationType _pickupType = LocationType.company;
   String? _pickupCustomerId;
+  String? _pickupCompanyId;
   String? _pickupSavedKey;
   bool _pickupSaveToDir = false;
   final _pickupNameCtrl = TextEditingController();
@@ -47,6 +52,7 @@ class _AddTripScreenState extends State<AddTripScreen> {
   // Destination (independent location type + saved/one-time customer or company)
   LocationType _destType = LocationType.company;
   String? _destCustomerId;
+  String? _destCompanyId;
   String? _destSavedKey;
   bool _destSaveToDir = false;
   final _destNameCtrl = TextEditingController();
@@ -59,6 +65,57 @@ class _AddTripScreenState extends State<AddTripScreen> {
   final _extraChargeCtrl = TextEditingController(text: '0');
   final _notesCtrl = TextEditingController();
   final List<_DraftGoodsRow> _goodsRows = [_DraftGoodsRow()];
+
+  @override
+  void initState() {
+    super.initState();
+    final t = widget.editingTrip;
+    if (t != null) {
+      _tripDate = t.tripDate;
+      if (t.plannedAt != null) {
+        _plannedTime = TimeOfDay(hour: t.plannedAt!.hour, minute: t.plannedAt!.minute);
+      }
+      _category = t.tripCategory;
+      _status = t.status;
+      _pickupType = t.pickupLocationType;
+      _pickupCustomerId = t.pickupCustomerId;
+      _pickupCompanyId = t.pickupCompanyId.isEmpty ? null : t.pickupCompanyId;
+      _pickupSavedKey = t.pickupCustomerId != null && t.pickupCustomerId!.isNotEmpty
+          ? 'customer:${t.pickupCustomerId}'
+          : (t.pickupCompanyId.isNotEmpty ? 'company:${t.pickupCompanyId}' : null);
+      _pickupNameCtrl.text = t.pickupCompanyName;
+      _pickupAddressCtrl.text = t.pickupAddress;
+      _pickupContactCtrl.text = t.pickupContactName;
+      _pickupPhoneCtrl.text = t.pickupPhone;
+      _destType = t.destinationLocationType;
+      _destCustomerId = t.destinationCustomerId;
+      _destCompanyId = t.destinationCompanyId.isEmpty ? null : t.destinationCompanyId;
+      _destSavedKey = t.destinationCustomerId != null && t.destinationCustomerId!.isNotEmpty
+          ? 'customer:${t.destinationCustomerId}'
+          : (t.destinationCompanyId.isNotEmpty ? 'company:${t.destinationCompanyId}' : null);
+      _destNameCtrl.text = t.destinationCompanyName;
+      _destAddressCtrl.text = t.destinationAddress;
+      _destContactCtrl.text = t.destinationContactName;
+      _destPhoneCtrl.text = t.destinationPhone;
+      _distanceCtrl.text = t.distanceKm.toString();
+      _baseChargeCtrl.text = t.baseCharge.toString();
+      _extraChargeCtrl.text = t.additionalCharge.toString();
+      _notesCtrl.text = t.notes;
+      if (t.items.isNotEmpty) {
+        for (final row in _goodsRows) {
+          row.dispose();
+        }
+        _goodsRows
+          ..clear()
+          ..addAll(t.items.map((i) => _DraftGoodsRow(
+                id: i.id,
+                name: i.itemName,
+                qty: i.quantity.toString(),
+                unit: i.unit,
+              )));
+      }
+    }
+  }
 
   @override
   void dispose() {
@@ -197,6 +254,7 @@ class _AddTripScreenState extends State<AddTripScreen> {
     setState(() {
       if (isPickup) {
         _pickupCustomerId = c.id;
+        _pickupCompanyId = null;
         _pickupSavedKey = 'customer:${c.id}';
         _pickupNameCtrl.text = c.customerName;
         _pickupAddressCtrl.text = c.address;
@@ -204,6 +262,7 @@ class _AddTripScreenState extends State<AddTripScreen> {
         _pickupPhoneCtrl.text = c.phone;
       } else {
         _destCustomerId = c.id;
+        _destCompanyId = null;
         _destSavedKey = 'customer:${c.id}';
         _destNameCtrl.text = c.customerName;
         _destAddressCtrl.text = c.address;
@@ -218,6 +277,7 @@ class _AddTripScreenState extends State<AddTripScreen> {
       if (isPickup) {
         _pickupType = LocationType.company;
         _pickupCustomerId = null;
+        _pickupCompanyId = c.id;
         _pickupSavedKey = 'company:${c.id}';
         _pickupSaveToDir = false;
         _pickupNameCtrl.text = c.name;
@@ -227,6 +287,7 @@ class _AddTripScreenState extends State<AddTripScreen> {
       } else {
         _destType = LocationType.company;
         _destCustomerId = null;
+        _destCompanyId = c.id;
         _destSavedKey = 'company:${c.id}';
         _destSaveToDir = false;
         _destNameCtrl.text = c.name;
@@ -258,7 +319,7 @@ class _AddTripScreenState extends State<AddTripScreen> {
         );
         return;
       }
-      items.add(TripItem(id: generateUuidV4(), itemName: name, quantity: qty, unit: row.unit));
+      items.add(TripItem(id: row.id ?? generateUuidV4(), itemName: name, quantity: qty, unit: row.unit));
     }
 
     try {
@@ -295,6 +356,48 @@ class _AddTripScreenState extends State<AddTripScreen> {
               _plannedTime.minute,
             )
           : null;
+
+      final editing = widget.editingTrip;
+      if (editing != null) {
+        final updated = store.updateTrip(
+          tripId: editing.id,
+          tripDate: _tripDate,
+          plannedAt: plannedAt,
+          tripCategory: _category,
+          status: _status,
+          pickupLocationType: _pickupType,
+          pickupCustomerId: pickupCustId,
+          pickupCompanyId: _pickupCompanyId,
+          pickupCompanyName: _pickupNameCtrl.text,
+          pickupAddress: _pickupAddressCtrl.text,
+          pickupContactName: _pickupContactCtrl.text,
+          pickupPhone: _pickupPhoneCtrl.text,
+          destinationLocationType: _destType,
+          destinationCustomerId: destCustId,
+          destinationCompanyId: _destCompanyId,
+          destinationCompanyName: _destNameCtrl.text,
+          destinationAddress: _destAddressCtrl.text,
+          destinationContactName: _destContactCtrl.text,
+          destinationPhone: _destPhoneCtrl.text,
+          items: items,
+          distanceKm: double.parse(_distanceCtrl.text.trim()),
+          baseCharge: double.parse(_baseChargeCtrl.text.trim()),
+          additionalCharge: double.tryParse(_extraChargeCtrl.text.trim()) ?? 0,
+          notes: _notesCtrl.text,
+        );
+        Navigator.of(context).pop();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: AppColors.success,
+            content: Text(
+              s.isTamil
+                  ? '${updated.tripCode} வெற்றிகரமாக புதுப்பிக்கப்பட்டது!'
+                  : 'Updated ${updated.tripCode} • ₹${updated.totalRevenue.toStringAsFixed(0)}',
+            ),
+          ),
+        );
+        return;
+      }
 
       final trip = store.addFlexibleTrip(
         tripDate: _tripDate,
@@ -607,7 +710,14 @@ class _AddTripScreenState extends State<AddTripScreen> {
       animation: store,
       builder: (context, _) => Scaffold(
         appBar: AppBar(
-          title: Text(s.navAddTrip, style: const TextStyle(fontWeight: FontWeight.w800)),
+          title: Text(
+            _isEditing
+                ? (isTamil
+                    ? 'பயணம் திருத்து (${widget.editingTrip!.tripCode})'
+                    : 'Edit Trip (${widget.editingTrip!.tripCode})')
+                : s.navAddTrip,
+            style: const TextStyle(fontWeight: FontWeight.w800),
+          ),
           actions: [
             Padding(
               padding: const EdgeInsets.only(right: 12),
@@ -1011,7 +1121,9 @@ class _AddTripScreenState extends State<AddTripScreen> {
                   ),
                   icon: const Icon(Icons.save_rounded, size: 22),
                   label: Text(
-                    s.saveTrip,
+                    _isEditing
+                        ? (isTamil ? 'மாற்றங்களைச் சேமி' : 'Update Trip')
+                        : s.saveTrip,
                     style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
                   ),
                 ),

@@ -3,6 +3,7 @@ import '../../core/database/app_store.dart';
 import '../../core/localization/app_strings.dart';
 import '../../core/models/business_models.dart';
 import '../../core/theme/app_theme.dart';
+import 'add_trip_screen.dart';
 
 class TripsScreen extends StatefulWidget {
   const TripsScreen({super.key});
@@ -25,7 +26,15 @@ class _TripsScreenState extends State<TripsScreen> {
     return '${_formatDate(d)} • $hour12:$min $suffix';
   }
 
-  void _openTripDetails(BuildContext context, AppStore store, TripRecord trip, bool isTamil) {
+  void _openEditTripSheet(BuildContext context, AppStore store, TripRecord trip, bool isTamil) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => AddTripScreen(editingTrip: trip),
+      ),
+    );
+  }
+
+  void _openTripDetails(BuildContext context, AppStore store, TripRecord initialTrip, bool isTamil) {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -33,6 +42,7 @@ class _TripsScreenState extends State<TripsScreen> {
       builder: (ctx) => AnimatedBuilder(
         animation: store,
         builder: (context, _) {
+          final trip = store.trips.where((t) => t.id == initialTrip.id).firstOrNull ?? initialTrip;
           final paid = store.paidForTrip(trip.id);
           final balance = store.balanceForTrip(trip);
           final tripPayments = store.payments.where((p) => p.tripId == trip.id).toList();
@@ -139,12 +149,26 @@ class _TripsScreenState extends State<TripsScreen> {
                       ),
                     ],
                     const SizedBox(height: 18),
-                    SizedBox(
-                      width: double.infinity,
-                      child: ElevatedButton(
-                        onPressed: () => Navigator.of(ctx).pop(),
-                        child: Text(isTamil ? 'மூடு' : 'Close'),
-                      ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: () {
+                              Navigator.of(ctx).pop();
+                              _openEditTripSheet(context, store, trip, isTamil);
+                            },
+                            icon: const Icon(Icons.edit_rounded, size: 18),
+                            label: Text(isTamil ? 'திருத்து' : 'Edit'),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: ElevatedButton(
+                            onPressed: () => Navigator.of(ctx).pop(),
+                            child: Text(isTamil ? 'மூடு' : 'Close'),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),

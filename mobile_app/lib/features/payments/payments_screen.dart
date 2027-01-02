@@ -7,10 +7,19 @@ import '../../core/theme/app_theme.dart';
 class PaymentsScreen extends StatelessWidget {
   const PaymentsScreen({super.key});
 
+  String _formatDate(DateTime d) =>
+      '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
+
   void _openRecordPayment(BuildContext context, AppStore store, bool isTamil) {
     final openTrips = store.trips
         .where((t) => t.status != TripStatus.cancelled && store.balanceForTrip(t) > 0)
-        .toList();
+        .toList()
+      ..sort((a, b) {
+        final cmpDate = DateTime(b.tripDate.year, b.tripDate.month, b.tripDate.day)
+            .compareTo(DateTime(a.tripDate.year, a.tripDate.month, a.tripDate.day));
+        if (cmpDate != 0) return cmpDate;
+        return b.tripCode.compareTo(a.tripCode);
+      });
 
     if (openTrips.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -37,6 +46,7 @@ class PaymentsScreen extends StatelessWidget {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheetState) {
           final selected = openTrips.firstWhere((t) => t.id == tripId);
+          final paid = store.paidForTrip(selected.id);
           final remaining = store.balanceForTrip(selected);
 
           return Padding(
@@ -51,27 +61,93 @@ class PaymentsScreen extends StatelessWidget {
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String>(
                     initialValue: tripId,
+                    isExpanded: true,
+                    itemHeight: null,
                     decoration: InputDecoration(
                       labelText: isTamil ? 'பயணத்தைத் தேர்ந்தெடு' : 'Select Trip',
                     ),
-                    items: openTrips
-                        .map((t) => DropdownMenuItem(
-                              value: t.id,
+                    selectedItemBuilder: (context) => openTrips
+                        .map((t) => Align(
+                              alignment: Alignment.centerLeft,
                               child: Text(
-                                '${t.tripCode} — ${isTamil ? 'நிலுவை' : 'Due'} ₹${store.balanceForTrip(t).toStringAsFixed(0)}',
+                                '${t.pickupCompanyName} → ${t.destinationCompanyName} (${t.tripCode})',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
                               ),
                             ))
                         .toList(),
+                    items: openTrips.map((t) {
+                      final due = store.balanceForTrip(t);
+                      return DropdownMenuItem(
+                        value: t.id,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 6),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                '${t.pickupCompanyName} → ${t.destinationCompanyName}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                '${_formatDate(t.tripDate)} • ${t.tripCode} • ${isTamil ? 'நிலுவை' : 'Due'} ₹${due.toStringAsFixed(0)}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  color: AppColors.danger,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    }).toList(),
                     onChanged: (v) {
                       if (v != null) setSheetState(() => tripId = v);
                     },
                   ),
-                  const SizedBox(height: 8),
-                  Text(
-                    isTamil
-                        ? 'மீதி நிலுவைத் தொகை: ₹${remaining.toStringAsFixed(0)}'
-                        : 'Remaining balance: ₹${remaining.toStringAsFixed(0)}',
-                    style: const TextStyle(fontSize: 12, color: AppColors.danger, fontWeight: FontWeight.w700),
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: AppColors.danger.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: AppColors.danger.withValues(alpha: 0.3)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${selected.pickupCompanyName} → ${selected.destinationCompanyName}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          '${_formatDate(selected.tripDate)} • ${selected.tripCode}',
+                          style: const TextStyle(fontSize: 11.5, color: AppColors.secondaryText),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          isTamil
+                              ? 'மொத்தம் ₹${selected.totalRevenue.toStringAsFixed(0)} • பெற்றது ₹${paid.toStringAsFixed(0)} • நிலுவை ₹${remaining.toStringAsFixed(0)}'
+                              : 'Total ₹${selected.totalRevenue.toStringAsFixed(0)} • Paid ₹${paid.toStringAsFixed(0)} • Due ₹${remaining.toStringAsFixed(0)}',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: AppColors.danger,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                   const SizedBox(height: 10),
                   TextField(

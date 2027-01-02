@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import '../../core/localization/app_strings.dart';
+import '../../core/services/app_update_service.dart';
 import '../../core/theme/app_theme.dart';
 import 'home_screen.dart';
 import '../trips/trips_screen.dart';
@@ -17,6 +18,16 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> {
   int _index = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final isTamil = AppStringsScope.of(context).strings.isTamil;
+      AppUpdateService.maybeShowUpdateDialog(context, isTamil: isTamil);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {

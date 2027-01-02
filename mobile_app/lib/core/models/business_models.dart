@@ -71,6 +71,7 @@ class CustomerRecord {
   final String phone;
   final String address;
   final String notes;
+  final int version;
   final SyncStatus syncStatus;
   final DateTime? deletedAt;
 
@@ -81,6 +82,7 @@ class CustomerRecord {
     this.phone = '',
     this.address = '',
     this.notes = '',
+    this.version = 1,
     this.syncStatus = SyncStatus.pending,
     this.deletedAt,
   });
@@ -91,6 +93,7 @@ class CustomerRecord {
     String? phone,
     String? address,
     String? notes,
+    int? version,
     SyncStatus? syncStatus,
     DateTime? deletedAt,
   }) =>
@@ -101,6 +104,7 @@ class CustomerRecord {
         phone: phone ?? this.phone,
         address: address ?? this.address,
         notes: notes ?? this.notes,
+        version: version ?? this.version,
         syncStatus: syncStatus ?? this.syncStatus,
         deletedAt: deletedAt ?? this.deletedAt,
       );
@@ -282,6 +286,7 @@ class CompanyRecord {
   final String location;
   final int version;
   final SyncStatus syncStatus;
+  final DateTime? deletedAt;
 
   const CompanyRecord({
     required this.id,
@@ -291,6 +296,7 @@ class CompanyRecord {
     required this.location,
     this.version = 1,
     this.syncStatus = SyncStatus.pending,
+    this.deletedAt,
   });
 
   CompanyRecord copyWith({
@@ -300,6 +306,7 @@ class CompanyRecord {
     String? location,
     int? version,
     SyncStatus? syncStatus,
+    DateTime? deletedAt,
   }) =>
       CompanyRecord(
         id: id,
@@ -309,6 +316,7 @@ class CompanyRecord {
         location: location ?? this.location,
         version: version ?? this.version,
         syncStatus: syncStatus ?? this.syncStatus,
+        deletedAt: deletedAt ?? this.deletedAt,
       );
 }
 
@@ -322,7 +330,9 @@ class PaymentRecord {
   final double amount;
   final PaymentMethod method;
   final String referenceNo;
+  final int version;
   final SyncStatus syncStatus;
+  final DateTime? deletedAt;
 
   const PaymentRecord({
     required this.id,
@@ -334,10 +344,17 @@ class PaymentRecord {
     required this.amount,
     required this.method,
     this.referenceNo = '',
+    this.version = 1,
     this.syncStatus = SyncStatus.pending,
+    this.deletedAt,
   });
 
-  PaymentRecord copyWith({SyncStatus? syncStatus}) => PaymentRecord(
+  PaymentRecord copyWith({
+    int? version,
+    SyncStatus? syncStatus,
+    DateTime? deletedAt,
+  }) =>
+      PaymentRecord(
         id: id,
         tripId: tripId,
         tripCode: tripCode,
@@ -347,7 +364,9 @@ class PaymentRecord {
         amount: amount,
         method: method,
         referenceNo: referenceNo,
+        version: version ?? this.version,
         syncStatus: syncStatus ?? this.syncStatus,
+        deletedAt: deletedAt ?? this.deletedAt,
       );
 }
 
@@ -359,7 +378,9 @@ class FuelRecord {
   final double pricePerLitre;
   final double? odometerReading;
   final PaymentMethod method;
+  final int version;
   final SyncStatus syncStatus;
+  final DateTime? deletedAt;
 
   const FuelRecord({
     required this.id,
@@ -369,13 +390,20 @@ class FuelRecord {
     required this.pricePerLitre,
     this.odometerReading,
     this.method = PaymentMethod.cash,
+    this.version = 1,
     this.syncStatus = SyncStatus.pending,
+    this.deletedAt,
   });
 
   double get totalAmount =>
       double.parse((litres * pricePerLitre).toStringAsFixed(2));
 
-  FuelRecord copyWith({SyncStatus? syncStatus}) => FuelRecord(
+  FuelRecord copyWith({
+    int? version,
+    SyncStatus? syncStatus,
+    DateTime? deletedAt,
+  }) =>
+      FuelRecord(
         id: id,
         purchaseDate: purchaseDate,
         fuelStation: fuelStation,
@@ -383,7 +411,9 @@ class FuelRecord {
         pricePerLitre: pricePerLitre,
         odometerReading: odometerReading,
         method: method,
+        version: version ?? this.version,
         syncStatus: syncStatus ?? this.syncStatus,
+        deletedAt: deletedAt ?? this.deletedAt,
       );
 }
 
@@ -395,7 +425,9 @@ class ExpenseRecord {
   final String vendor;
   final double amount;
   final PaymentMethod method;
+  final int version;
   final SyncStatus syncStatus;
+  final DateTime? deletedAt;
 
   const ExpenseRecord({
     required this.id,
@@ -405,10 +437,17 @@ class ExpenseRecord {
     required this.vendor,
     required this.amount,
     this.method = PaymentMethod.cash,
+    this.version = 1,
     this.syncStatus = SyncStatus.pending,
+    this.deletedAt,
   });
 
-  ExpenseRecord copyWith({SyncStatus? syncStatus}) => ExpenseRecord(
+  ExpenseRecord copyWith({
+    int? version,
+    SyncStatus? syncStatus,
+    DateTime? deletedAt,
+  }) =>
+      ExpenseRecord(
         id: id,
         expenseDate: expenseDate,
         category: category,
@@ -416,7 +455,9 @@ class ExpenseRecord {
         vendor: vendor,
         amount: amount,
         method: method,
+        version: version ?? this.version,
         syncStatus: syncStatus ?? this.syncStatus,
+        deletedAt: deletedAt ?? this.deletedAt,
       );
 }
 

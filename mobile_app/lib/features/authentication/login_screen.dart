@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/localization/app_strings.dart';
 import '../../core/services/api_client.dart';
 import '../../core/services/supabase_service.dart';
@@ -30,15 +31,26 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
+  Future<void> _markPendingTutorialAfterRegistration(String email) async {
+    final normalized = email.trim().toLowerCase();
+    if (normalized.isEmpty) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('tempotrack_pending_reg_tutorial_$normalized', true);
+    await prefs.setBool('tempotrack_tutorial_done_$normalized', false);
+  }
+
   void _openOtpScreen(String email, String purpose, {String? successMsg}) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => OtpVerificationScreen(
           email: email,
           purpose: purpose,
-          onVerified: () {
-            Navigator.of(context).pop();
+          onVerified: () async {
+            if (purpose == 'verify_email') {
+              await _markPendingTutorialAfterRegistration(email);
+            }
             if (!mounted) return;
+            Navigator.of(context).pop();
             setState(() {
               _isSignUp = false;
               _isLoading = false;
@@ -189,6 +201,8 @@ class _LoginScreenState extends State<LoginScreen> {
         );
         if (!mounted) return;
         if (SupabaseService.currentUser == null || user == null) {
+          await _markPendingTutorialAfterRegistration(email);
+          if (!mounted) return;
           setState(() {
             _isLoading = false;
             _infoText = isTamil
@@ -198,6 +212,8 @@ class _LoginScreenState extends State<LoginScreen> {
           });
           return;
         }
+        await _markPendingTutorialAfterRegistration(email);
+        if (!mounted) return;
         widget.onLoginSuccess(email);
       } else {
         await SupabaseService.signIn(email, password);
