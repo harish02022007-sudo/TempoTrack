@@ -66,6 +66,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
     required List<ExpenseRecord> expenses,
     required bool isTamil,
   }) async {
+    final vehicleNo = AppStringsScope.of(context).store.vehicleNumber.trim();
     try {
       pw.ThemeData? pdfTheme;
       try {
@@ -151,6 +152,11 @@ class _ReportsScreenState extends State<ReportsScreen> {
                         'Driver: $driverName',
                         style: const pw.TextStyle(color: PdfColors.grey200, fontSize: 9),
                       ),
+                      if (vehicleNo.isNotEmpty)
+                        pw.Text(
+                          'Vehicle No: $vehicleNo',
+                          style: const pw.TextStyle(color: PdfColors.grey200, fontSize: 9),
+                        ),
                       pw.Text(
                         'Trips: ${trips.length}  |  Distance: ${totalKm.toStringAsFixed(1)} km',
                         style: const pw.TextStyle(color: PdfColors.grey200, fontSize: 9),
@@ -1150,30 +1156,41 @@ class _ReportsScreenState extends State<ReportsScreen> {
               ),
               const SizedBox(height: 12),
 
-              // 28-Day Trip Activity Heatmap
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        isTamil ? '28 நாள் பயண செயல்பாட்டு வரைபடம்' : '28-Day Trip Activity Heatmap',
-                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        isTamil ? 'அன்றைய பயணங்களைக் காண எந்தத் தேதியையும் தட்டவும்' : 'Tap any date to view trips & expenses on that day',
-                        style: const TextStyle(fontSize: 11, color: AppColors.secondaryText),
-                      ),
-                      const SizedBox(height: 10),
-                      ActivityHeatmapGrid(
+              // Swipeable Monthly Trip Activity Heatmap Calendar
+              Builder(
+                builder: (context) {
+                  final now = DateTime.now();
+                  DateTime earliest = DateTime(now.year, now.month, 1);
+                  for (final t in store.trips) {
+                    final m = DateTime(t.tripDate.year, t.tripDate.month, 1);
+                    if (m.isBefore(earliest)) earliest = m;
+                  }
+                  for (final e in store.expenses) {
+                    final m = DateTime(e.expenseDate.year, e.expenseDate.month, 1);
+                    if (m.isBefore(earliest)) earliest = m;
+                  }
+                  for (final f in store.fuelRecords) {
+                    final m = DateTime(f.purchaseDate.year, f.purchaseDate.month, 1);
+                    if (m.isBefore(earliest)) earliest = m;
+                  }
+                  DateTime latest = DateTime(now.year, now.month, 1);
+                  for (final t in store.trips) {
+                    final m = DateTime(t.tripDate.year, t.tripDate.month, 1);
+                    if (m.isAfter(latest)) latest = m;
+                  }
+                  return Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: MonthlyActivityHeatmapCalendar(
                         dailyCounts: dailyCounts,
+                        startMonth: earliest,
+                        endMonth: latest,
+                        isTamil: isTamil,
                         onDayTap: (day) => _showDayTripsSheet(context, store, day, isTamil),
                       ),
-                    ],
-                  ),
-                ),
+                    ),
+                  );
+                },
               ),
               const SizedBox(height: 12),
 

@@ -27,7 +27,7 @@ class _CompanyBillScreenState extends State<CompanyBillScreen> {
   late final TextEditingController _driverNameCtrl;
   final _vehicleNoCtrl = TextEditingController();
   final _notesCtrl = TextEditingController(
-    text: 'Thank you for your business. Please settle the balance due within 7 days.',
+    text: 'Thank you for your business and continued support. Kindly arrange the balance payment at your convenience.',
   );
   bool _generating = false;
 
@@ -43,6 +43,21 @@ class _CompanyBillScreenState extends State<CompanyBillScreen> {
     _billNoCtrl = TextEditingController(text: 'TT-BILL-$stamp');
     final userName = ApiClient.currentUser?['full_name']?.toString() ?? 'TempoTrack Driver';
     _driverNameCtrl = TextEditingController(text: userName);
+    final defaultVeh = ApiClient.currentUser?['vehicle_number']?.toString().trim() ?? '';
+    if (defaultVeh.isNotEmpty) {
+      _vehicleNoCtrl.text = defaultVeh.toUpperCase();
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_vehicleNoCtrl.text.trim().isEmpty) {
+      final storeVeh = AppStringsScope.of(context).store.vehicleNumber;
+      if (storeVeh.isNotEmpty) {
+        _vehicleNoCtrl.text = storeVeh;
+      }
+    }
   }
 
   @override
@@ -147,6 +162,7 @@ class _CompanyBillScreenState extends State<CompanyBillScreen> {
     required double totalPaid,
     required double totalDistance,
   }) async {
+    final store = AppStringsScope.of(context).store;
     pw.ThemeData? pdfTheme;
     try {
       final baseFont = await PdfGoogleFonts.notoSansRegular();
@@ -160,7 +176,15 @@ class _CompanyBillScreenState extends State<CompanyBillScreen> {
     final balanceDue = (totalBilled - totalPaid) < 0 ? 0.0 : (totalBilled - totalPaid);
     final billNo = _billNoCtrl.text.trim().isEmpty ? 'TT-BILL' : _billNoCtrl.text.trim();
     final driverName = _driverNameCtrl.text.trim().isEmpty ? 'TempoTrack Driver' : _driverNameCtrl.text.trim();
-    final vehicleNo = _vehicleNoCtrl.text.trim();
+    final vehicleNo = _vehicleNoCtrl.text.trim().toUpperCase();
+    if (vehicleNo.length >= 4) {
+      if (store.vehicleNumber != vehicleNo) {
+        store.setVehicleNumber(vehicleNo);
+        if (ApiClient.isConfigured && ApiClient.isAuthenticated) {
+          ApiClient.updateVehicleNumber(vehicleNo).catchError((_) => vehicleNo);
+        }
+      }
+    }
     final notes = _notesCtrl.text.trim();
 
     final primary = PdfColor.fromHex('#0F2A56');

@@ -24,6 +24,7 @@ const String _kActiveAccountKey = 'tempotrack_active_account';
 const String _kStorePrefix = 'tempotrack_store_';
 const String _kTutorialPrefix = 'tempotrack_tutorial_done_';
 const String _kPendingRegTutorialPrefix = 'tempotrack_pending_reg_tutorial_';
+const String _kVehicleNoPrefix = 'tempotrack_vehicle_no_';
 const String _kLocaleKey = 'tempotrack_locale';
 const String _kDarkModeKey = 'tempotrack_dark_mode';
 
@@ -124,6 +125,7 @@ class _TempoTrackAppState extends State<TempoTrackApp> {
           unawaited(() async {
             final restored = await ApiClient.restoreSession();
             if (restored) {
+              _syncVehicleFromUserOrCache(savedAccount, notify: true);
               await _syncAndPullFromPostgres();
             }
           }());
@@ -200,6 +202,15 @@ class _TempoTrackAppState extends State<TempoTrackApp> {
       if (useSupabase) {
         await SupabaseService.ensureDriverWorkspace();
       }
+      if (useFastApi && _activeAccount != null) {
+        final remoteVeh = await ApiClient.fetchVehicleNumber();
+        if (remoteVeh != null && remoteVeh.isNotEmpty) {
+          _store.setVehicleNumber(remoteVeh);
+          await _prefs?.setString(_vehicleKeyFor(_activeAccount!), remoteVeh);
+        } else if (_store.vehicleNumber.isNotEmpty) {
+          await ApiClient.updateVehicleNumber(_store.vehicleNumber);
+        }
+      }
       if (_store.pendingSyncCount > 0 && _store.isOnline) {
         await _store.syncNow();
       }
@@ -220,7 +231,33 @@ class _TempoTrackAppState extends State<TempoTrackApp> {
     }
   }
 
-  void _hydrateStoreFor(String account) {
+  String _vehicleKeyFor(String account) => '$_kVehicleNoPrefix${account.trim().toLowerCase()}';
+
+  void _syncVehicleFromUserOrCache(String account, {bool notify = false}) {
+    final normalized = account.trim().toLowerCase();
+    final remoteName = ApiClient.currentUser?['full_name']?.toString().trim() ?? '';
+    if (remoteName.isNotEmpty) {
+      _store.setDriverName(remoteName, notify: notify);
+      _prefs?.setString('tempotrack_profile_name_$normalized', remoteName);
+    } else {
+      final cachedName = _prefs?.getString('tempotrack_profile_name_$normalized') ?? '';
+      if (cachedName.trim().isNotEmpty) {
+        _store.setDriverName(cachedName, notify: notify);
+      }
+    }
+    final remoteVeh = ApiClient.currentUser?['vehicle_number']?.toString().trim() ?? '';
+    if (remoteVeh.isNotEmpty) {
+      _store.setVehicleNumber(remoteVeh, notify: notify);
+      _prefs?.setString(_vehicleKeyFor(normalized), remoteVeh.toUpperCase());
+      return;
+    }
+    final cachedVeh = _prefs?.getString(_vehicleKeyFor(normalized)) ?? '';
+    if (cachedVeh.trim().isNotEmpty) {
+      _store.setVehicleNumber(cachedVeh, notify: notify);
+    }
+  }
+
+  Future<void> _hydrateStoreFor(String account) async {
     final raw = _prefs?.getString(_storeKeyFor(account));
     _hydrating = true;
     try {
@@ -229,8 +266,10 @@ class _TempoTrackAppState extends State<TempoTrackApp> {
       } else {
         _store.resetForAccount();
       }
+      _syncVehicleFromUserOrCache(account);
     } catch (_) {
       _store.resetForAccount();
+      _syncVehicleFromUserOrCache(account);
     } finally {
       _hydrating = false;
     }

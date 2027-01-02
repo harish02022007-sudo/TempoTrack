@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
+import '../../../core/theme/app_theme.dart';
 
 class AnalyticsPalette {
   static const Color tripsBlue = Color(0xFF2563EB);
@@ -722,6 +723,267 @@ class _DonutPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _DonutPainter oldDelegate) =>
       oldDelegate.slices != slices;
+}
+
+class MonthlyActivityHeatmapCalendar extends StatefulWidget {
+  final Map<DateTime, int> dailyCounts;
+  final DateTime startMonth;
+  final DateTime endMonth;
+  final bool isTamil;
+  final ValueChanged<DateTime>? onDayTap;
+
+  const MonthlyActivityHeatmapCalendar({
+    super.key,
+    required this.dailyCounts,
+    required this.startMonth,
+    required this.endMonth,
+    required this.isTamil,
+    this.onDayTap,
+  });
+
+  @override
+  State<MonthlyActivityHeatmapCalendar> createState() =>
+      _MonthlyActivityHeatmapCalendarState();
+}
+
+class _MonthlyActivityHeatmapCalendarState
+    extends State<MonthlyActivityHeatmapCalendar> {
+  late PageController _pageCtrl;
+  late DateTime _minMonth;
+  late int _monthCount;
+  late int _currentIndex;
+
+  static const _monthsEn = [
+    'January',
+    'February',
+    'March',
+    'April',
+    'May',
+    'June',
+    'July',
+    'August',
+    'September',
+    'October',
+    'November',
+    'December',
+  ];
+
+  static const _monthsTa = [
+    'ஜனவரி',
+    'பிப்ரவரி',
+    'மார்ச்',
+    'ஏப்ரல்',
+    'மே',
+    'ஜூன்',
+    'ஜூலை',
+    'ஆகஸ்ட்',
+    'செப்டம்பர்',
+    'அக்டோபர்',
+    'நவம்பர்',
+    'டிசம்பர்',
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _syncBounds(resetToLatest: true);
+    _pageCtrl = PageController(initialPage: _currentIndex);
+  }
+
+  void _syncBounds({bool resetToLatest = false}) {
+    _minMonth = DateTime(widget.startMonth.year, widget.startMonth.month, 1);
+    final maxM = DateTime(widget.endMonth.year, widget.endMonth.month, 1);
+    final diff = (maxM.year - _minMonth.year) * 12 + (maxM.month - _minMonth.month);
+    _monthCount = math.max(1, diff + 1);
+    if (resetToLatest) {
+      _currentIndex = _monthCount - 1;
+    } else if (_currentIndex >= _monthCount) {
+      _currentIndex = _monthCount - 1;
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant MonthlyActivityHeatmapCalendar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final oldCount = _monthCount;
+    _syncBounds();
+    if (oldCount != _monthCount && _pageCtrl.hasClients) {
+      _pageCtrl.jumpToPage(_currentIndex);
+    }
+  }
+
+  @override
+  void dispose() {
+    _pageCtrl.dispose();
+    super.dispose();
+  }
+
+  DateTime _monthForIndex(int idx) =>
+      DateTime(_minMonth.year, _minMonth.month + idx, 1);
+
+  int _daysInMonth(DateTime m) => DateTime(m.year, m.month + 1, 0).day;
+
+  String _monthTitle(DateTime m) {
+    final name = widget.isTamil ? _monthsTa[m.month - 1] : _monthsEn[m.month - 1];
+    final days = _daysInMonth(m);
+    return widget.isTamil
+        ? '$name ${m.year} • $days நாள் வரைபடம்'
+        : '$name ${m.year} • $days-Day Activity Heatmap';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final activeMonth = _monthForIndex(_currentIndex);
+    final canPrev = _currentIndex > 0;
+    final canNext = _currentIndex < _monthCount - 1;
+    final maxCount = widget.dailyCounts.values.fold(0, math.max);
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final weekdays = widget.isTamil
+        ? const ['தி', 'செ', 'பு', 'வி', 'வெ', 'ச', 'ஞா']
+        : const ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                _monthTitle(activeMonth),
+                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            IconButton(
+              visualDensity: VisualDensity.compact,
+              onPressed: canPrev
+                  ? () => _pageCtrl.previousPage(
+                        duration: const Duration(milliseconds: 280),
+                        curve: Curves.easeOutCubic,
+                      )
+                  : null,
+              icon: const Icon(Icons.chevron_left_rounded, size: 22),
+            ),
+            IconButton(
+              visualDensity: VisualDensity.compact,
+              onPressed: canNext
+                  ? () => _pageCtrl.nextPage(
+                        duration: const Duration(milliseconds: 280),
+                        curve: Curves.easeOutCubic,
+                      )
+                  : null,
+              icon: const Icon(Icons.chevron_right_rounded, size: 22),
+            ),
+          ],
+        ),
+        const SizedBox(height: 2),
+        Text(
+          widget.isTamil
+              ? 'மாதங்களை மாற்ற இடது/வலது ஸ்வைப் செய்யவும் • விவரம் காண தேதியைத் தட்டவும்'
+              : 'Swipe left/right to switch months • Tap any date for trips',
+          style: const TextStyle(fontSize: 11, color: AppColors.secondaryText),
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: weekdays
+              .map((w) => Expanded(
+                    child: Center(
+                      child: Text(
+                        w,
+                        style: const TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.secondaryText,
+                        ),
+                      ),
+                    ),
+                  ))
+              .toList(),
+        ),
+        const SizedBox(height: 6),
+        SizedBox(
+          height: 226,
+          child: PageView.builder(
+            controller: _pageCtrl,
+            itemCount: _monthCount,
+            onPageChanged: (idx) => setState(() => _currentIndex = idx),
+            itemBuilder: (context, idx) {
+              final month = _monthForIndex(idx);
+              final daysCount = _daysInMonth(month);
+              final leadingBlanks = month.weekday - 1; // Mon = 0 .. Sun = 6
+              final totalSlots = leadingBlanks + daysCount;
+              final rows = (totalSlots / 7).ceil();
+
+              return Column(
+                children: List.generate(rows, (r) {
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 5),
+                    child: Row(
+                      children: List.generate(7, (c) {
+                        final cellIndex = r * 7 + c;
+                        final dayNum = cellIndex - leadingBlanks + 1;
+                        if (dayNum < 1 || dayNum > daysCount) {
+                          return const Expanded(child: SizedBox(height: 31));
+                        }
+                        final day = DateTime(month.year, month.month, dayNum);
+                        final count = widget.dailyCounts[day] ?? 0;
+                        final intensity = maxCount == 0 ? 0.0 : count / maxCount;
+                        final isToday = day == today;
+                        final color = count == 0
+                            ? Colors.grey.withValues(alpha: 0.14)
+                            : AnalyticsPalette.tripsBlue
+                                .withValues(alpha: 0.28 + intensity * 0.72);
+                        return Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 2.5),
+                            child: Tooltip(
+                              message: '${day.day}/${day.month}/${day.year}: $count trip(s)',
+                              child: InkWell(
+                                onTap: widget.onDayTap == null
+                                    ? null
+                                    : () => widget.onDayTap!(day),
+                                borderRadius: BorderRadius.circular(8),
+                                child: Container(
+                                  height: 31,
+                                  alignment: Alignment.center,
+                                  decoration: BoxDecoration(
+                                    color: color,
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: isToday
+                                        ? Border.all(
+                                            color: AnalyticsPalette.tripsBlue,
+                                            width: 1.8,
+                                          )
+                                        : null,
+                                  ),
+                                  child: Text(
+                                    '$dayNum',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: isToday || count > 0
+                                          ? FontWeight.w800
+                                          : FontWeight.w600,
+                                      color: intensity > 0.55 ? Colors.white : null,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      }),
+                    ),
+                  );
+                }),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 class ActivityHeatmapGrid extends StatelessWidget {

@@ -9,6 +9,7 @@ class RegisterRequest(BaseModel):
     full_name: str = Field(min_length=2, max_length=120)
     email: EmailStr
     phone: str | None = Field(default=None, max_length=20)
+    vehicle_number: str | None = Field(default=None, max_length=32)
     password: str = Field(min_length=8, max_length=128)
     preferred_language: Literal["en", "ta"] = "en"
 
@@ -57,6 +58,7 @@ class UserProfileResponse(BaseModel):
     preferred_language: str
     is_active: bool
     is_email_verified: bool
+    vehicle_number: str | None = None
 
 
 class AuthTokenResponse(BaseModel):

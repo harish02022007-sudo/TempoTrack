@@ -66,6 +66,8 @@ class AppStore extends ChangeNotifier {
   bool _isOnline = true;
   bool _isSyncing = false;
   String _userRole = 'driver'; // V1 active roles: 'driver' | 'main_admin'
+  String _vehicleNumber = '';
+  String _driverName = '';
   DateTime? _lastSyncedAt;
   int _tripCounter = 0;
 
@@ -91,7 +93,23 @@ class AppStore extends ChangeNotifier {
   bool get isSyncing => _isSyncing;
   String get userRole => _userRole;
   bool get isDriver => _userRole == 'driver';
+  String get vehicleNumber => _vehicleNumber;
+  String get driverName => _driverName;
   DateTime? get lastSyncedAt => _lastSyncedAt;
+
+  void setDriverName(String value, {bool notify = true}) {
+    final normalized = value.trim();
+    if (_driverName == normalized) return;
+    _driverName = normalized;
+    if (notify) notifyListeners();
+  }
+
+  void setVehicleNumber(String value, {bool notify = true}) {
+    final normalized = value.trim().toUpperCase().replaceAll(RegExp(r'\s+'), ' ');
+    if (_vehicleNumber == normalized) return;
+    _vehicleNumber = normalized;
+    if (notify) notifyListeners();
+  }
 
   void setUserRole(String role) {
     _userRole = role == 'main_admin' ? 'main_admin' : 'driver';
@@ -875,6 +893,8 @@ class AppStore extends ChangeNotifier {
 
   void resetForAccount() {
     _tripCounter = 0;
+    _vehicleNumber = '';
+    _driverName = '';
     _lastSyncedAt = null;
     _companies.clear();
     _customers.clear();
@@ -892,6 +912,8 @@ class AppStore extends ChangeNotifier {
   String exportSnapshotJson() {
     final payload = {
       'tripCounter': _tripCounter,
+      'vehicleNumber': _vehicleNumber,
+      'driverName': _driverName,
       'lastSyncedAt': _lastSyncedAt?.toIso8601String(),
       'companies': _companies
           .map((c) => {
@@ -1026,6 +1048,14 @@ class AppStore extends ChangeNotifier {
   void importSnapshotJson(String jsonStr) {
     final map = jsonDecode(jsonStr) as Map<String, dynamic>;
     _tripCounter = (map['tripCounter'] as int?) ?? 0;
+    final savedVeh = (map['vehicleNumber'] as String?) ?? '';
+    if (savedVeh.trim().isNotEmpty) {
+      _vehicleNumber = savedVeh.trim().toUpperCase();
+    }
+    final savedName = (map['driverName'] as String?) ?? '';
+    if (savedName.trim().isNotEmpty) {
+      _driverName = savedName.trim();
+    }
     final last = map['lastSyncedAt'] as String?;
     _lastSyncedAt = last != null ? DateTime.parse(last) : null;
 
@@ -2061,7 +2091,7 @@ class AppStore extends ChangeNotifier {
         } catch (err) {
           failed.add(item.copyWith(
             retryCount: item.retryCount + 1,
-            lastError: err.toString(),
+            lastError: ApiClient.extractError(err),
           ));
         }
       }

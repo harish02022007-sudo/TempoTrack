@@ -156,19 +156,64 @@ class ApiClient {
     required String fullName,
     required String email,
     String? phone,
+    String? vehicleNumber,
     required String password,
     String preferredLanguage = 'en',
   }) async {
+    final cleanVeh = (vehicleNumber ?? '').trim().toUpperCase().replaceAll(RegExp(r'\s+'), ' ');
     await _dio.post<dynamic>(
       '/api/v1/auth/register',
       data: {
         'full_name': fullName.trim(),
         'email': email.trim().toLowerCase(),
         'phone': (phone ?? '').trim().isEmpty ? null : phone!.trim(),
+        'vehicle_number': cleanVeh.isEmpty ? null : cleanVeh,
         'password': password,
         'preferred_language': preferredLanguage,
       },
     );
+  }
+
+  static Future<String?> fetchVehicleNumber() async {
+    final res = await _dio.get<Map<String, dynamic>>('/api/v1/driver/vehicle');
+    final raw = res.data?['vehicle_number']?.toString().trim() ?? '';
+    return raw.isEmpty ? null : raw.toUpperCase();
+  }
+
+  static Future<String> updateVehicleNumber(String vehicleNumber) async {
+    final clean = vehicleNumber.trim().toUpperCase().replaceAll(RegExp(r'\s+'), ' ');
+    final res = await _dio.put<Map<String, dynamic>>(
+      '/api/v1/driver/vehicle',
+      data: {'vehicle_number': clean},
+    );
+    final saved = res.data?['vehicle_number']?.toString().trim().toUpperCase() ?? clean;
+    if (_currentUser != null) {
+      _currentUser = {..._currentUser!, 'vehicle_number': saved};
+    }
+    return saved;
+  }
+
+  static Future<Map<String, dynamic>> updateDriverProfile({
+    required String fullName,
+    String? phone,
+    String? vehicleNumber,
+    String? preferredLanguage,
+  }) async {
+    final cleanVeh = (vehicleNumber ?? '').trim().toUpperCase().replaceAll(RegExp(r'\s+'), ' ');
+    final res = await _dio.put<Map<String, dynamic>>(
+      '/api/v1/driver/profile',
+      data: {
+        'full_name': fullName.trim(),
+        'phone': (phone ?? '').trim().isEmpty ? null : phone!.trim(),
+        'vehicle_number': cleanVeh.isEmpty ? null : cleanVeh,
+        if (preferredLanguage != null) 'preferred_language': preferredLanguage,
+      },
+    );
+    final data = res.data ?? const {};
+    if (_currentUser != null && data.isNotEmpty) {
+      _currentUser = {..._currentUser!, ...data};
+    }
+    return data;
   }
 
   static Future<void> verifyOtp({

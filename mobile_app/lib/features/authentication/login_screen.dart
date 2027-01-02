@@ -16,6 +16,7 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   final _nameCtrl = TextEditingController();
+  final _vehicleNoCtrl = TextEditingController();
   final _emailCtrl = TextEditingController();
   final _passwordCtrl = TextEditingController();
   bool _isSignUp = false;
@@ -26,6 +27,7 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   void dispose() {
     _nameCtrl.dispose();
+    _vehicleNoCtrl.dispose();
     _emailCtrl.dispose();
     _passwordCtrl.dispose();
     super.dispose();
@@ -93,6 +95,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Future<void> _submit(bool isTamil) async {
     final name = _nameCtrl.text.trim();
+    final vehicleNo = _vehicleNoCtrl.text.trim().toUpperCase().replaceAll(RegExp(r'\s+'), ' ');
     final email = _emailCtrl.text.trim().toLowerCase();
     final password = _passwordCtrl.text;
     final useFastApi = ApiClient.isConfigured;
@@ -100,6 +103,15 @@ class _LoginScreenState extends State<LoginScreen> {
     if (_isSignUp && name.length < 2) {
       setState(() {
         _errorText = isTamil ? 'முழுப் பெயரை உள்ளிடவும்.' : 'Please enter your full name.';
+        _infoText = null;
+      });
+      return;
+    }
+    if (_isSignUp && vehicleNo.length < 4) {
+      setState(() {
+        _errorText = isTamil
+            ? 'சரியான வாகன எண்ணை உள்ளிடவும் (எ.கா. TN 37 AB 1234).'
+            : 'Please enter a valid vehicle number (e.g. TN 37 AB 1234).';
         _infoText = null;
       });
       return;
@@ -136,9 +148,13 @@ class _LoginScreenState extends State<LoginScreen> {
           await ApiClient.register(
             fullName: name,
             email: email,
+            vehicleNumber: vehicleNo,
             password: password,
             preferredLanguage: isTamil ? 'ta' : 'en',
           );
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setString('tempotrack_profile_name_$email', name);
+          await prefs.setString('tempotrack_vehicle_no_$email', vehicleNo);
           if (!mounted) return;
           setState(() => _isLoading = false);
           _openOtpScreen(email, 'verify_email');
@@ -331,6 +347,15 @@ class _LoginScreenState extends State<LoginScreen> {
                 decoration: InputDecoration(
                   labelText: s.isTamil ? 'முழுப் பெயர்' : 'Full Name',
                   prefixIcon: const Icon(Icons.badge_outlined),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _vehicleNoCtrl,
+                textCapitalization: TextCapitalization.characters,
+                decoration: InputDecoration(
+                  labelText: s.isTamil ? 'வாகன எண் (எ.கா. TN 37 AB 1234)' : 'Vehicle Number (e.g. TN 37 AB 1234)',
+                  prefixIcon: const Icon(Icons.local_shipping_outlined),
                 ),
               ),
               const SizedBox(height: 14),

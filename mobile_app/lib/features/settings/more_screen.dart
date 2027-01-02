@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import '../../core/localization/app_strings.dart';
+import '../../core/services/api_client.dart';
 import '../../core/theme/app_theme.dart';
 import '../analytics/analytics_screen.dart';
 import '../companies/companies_screen.dart';
@@ -8,6 +9,7 @@ import '../payments/payments_screen.dart';
 import '../reports/reports_screen.dart';
 import '../tutorial/tamil_video_guide_screen.dart';
 import '../tutorial/tutorial_screen.dart';
+import 'profile_screen.dart';
 import 'sync_center_screen.dart';
 
 class MoreScreen extends StatelessWidget {
@@ -27,6 +29,36 @@ class MoreScreen extends StatelessWidget {
         body: ListView(
           padding: const EdgeInsets.all(16),
           children: [
+            Card(
+              child: ListTile(
+                leading: CircleAvatar(
+                  backgroundColor: AppColors.primaryBlue.withValues(alpha: 0.15),
+                  child: const Icon(Icons.person_rounded, color: AppColors.primaryBlue),
+                ),
+                title: Text(
+                  ApiClient.currentUser?['full_name']?.toString().trim().isNotEmpty == true
+                      ? ApiClient.currentUser!['full_name'].toString().trim()
+                      : (s.isTamil ? 'ஓட்டுநர் சுயவிவரம்' : 'Driver Profile'),
+                  style: const TextStyle(fontWeight: FontWeight.w800),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                subtitle: Text(
+                  store.vehicleNumber.isNotEmpty
+                      ? '${store.vehicleNumber} • ${s.isTamil ? 'சுயவிவரம் & புள்ளிவிவரங்கள்' : 'Profile & career stats'}'
+                      : (s.isTamil ? 'சுயவிவரம், வாகன எண் & புள்ளிவிவரங்கள்' : 'View profile, vehicle no. & stats'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => DriverProfileScreen(onLogout: onLogout),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
             Card(
               child: SwitchListTile(
                 secondary: const Icon(Icons.language_rounded, color: AppColors.cyanAccent),

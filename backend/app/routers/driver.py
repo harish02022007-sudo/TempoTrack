@@ -366,6 +366,204 @@ def get_workspace(
     return {"business_id": str(biz_id), "driver_id": str(user.id)}
 
 
+class VehicleNumberRequest(BaseModel):
+    vehicle_number: str = Field(min_length=4, max_length=32)
+
+
+@router.get("/vehicle")
+def get_driver_vehicle(
+    user: AuthenticatedUser = Depends(require_role("driver")),
+    db: Session = Depends(get_db),
+):
+    biz_id = str(_ensure_driver_business_id(db, user))
+    row = db.execute(
+        text(
+            """
+            SELECT id, registration_no, vehicle_name, fuel_type, is_active
+              FROM public.vehicles
+             WHERE business_id = :bid AND deleted_at IS NULL AND is_active = TRUE
+             ORDER BY updated_at DESC, created_at DESC
+             LIMIT 1
+            """
+        ),
+        {"bid": biz_id},
+    ).mappings().first()
+    if not row:
+        return {"vehicle_number": None, "vehicle_name": None}
+    return {
+        "id": str(row["id"]),
+        "vehicle_number": row["registration_no"],
+        "vehicle_name": row["vehicle_name"],
+        "fuel_type": row["fuel_type"],
+    }
+
+
+@router.put("/vehicle")
+def update_driver_vehicle(
+    payload: VehicleNumberRequest,
+    user: AuthenticatedUser = Depends(require_role("driver")),
+    db: Session = Depends(get_db),
+):
+    biz_id = str(_ensure_driver_business_id(db, user))
+    reg_no = " ".join(payload.vehicle_number.strip().upper().split())
+    if len(reg_no) < 4:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Please enter a valid vehicle number (e.g. TN 37 AB 1234).",
+        )
+
+    existing = db.execute(
+        text(
+            """
+            SELECT id
+              FROM public.vehicles
+             WHERE business_id = :bid AND deleted_at IS NULL
+             ORDER BY updated_at DESC, created_at DESC
+             LIMIT 1
+            """
+        ),
+        {"bid": biz_id},
+    ).fetchone()
+    if existing:
+        row = db.execute(
+            text(
+                """
+                UPDATE public.vehicles
+                   SET registration_no = :reg_no,
+                       is_active = TRUE
+                 WHERE id = :vid
+             RETURNING id, registration_no, vehicle_name, fuel_type
+                """
+            ),
+            {"vid": str(existing[0]), "reg_no": reg_no},
+        ).mappings().first()
+    else:
+        row = db.execute(
+            text(
+                """
+                INSERT INTO public.vehicles (business_id, registration_no, vehicle_name, fuel_type, is_active)
+                VALUES (:bid, :reg_no, :vname, 'Diesel', TRUE)
+            RETURNING id, registration_no, vehicle_name, fuel_type
+                """
+            ),
+            {
+                "bid": biz_id,
+                "reg_no": reg_no,
+                "vname": f"{user.full_name.strip() or 'Driver'} Tempo",
+            },
+        ).mappings().first()
+    db.commit()
+    return {
+        "id": str(row["id"]),
+        "vehicle_number": row["registration_no"],
+        "vehicle_name": row["vehicle_name"],
+        "fuel_type": row["fuel_type"],
+    }
+
+
+class DriverProfileUpdateRequest(BaseModel):
+    full_name: str = Field(min_length=2, max_length=120)
+    phone: str | None = Field(default=None, max_length=20)
+    preferred_language: Literal["en", "ta"] | None = None
+    vehicle_number: str | None = Field(default=None, max_length=32)
+
+
+@router.put("/profile")
+def update_driver_profile(
+    payload: DriverProfileUpdateRequest,
+    user: AuthenticatedUser = Depends(require_role("driver")),
+    db: Session = Depends(get_db),
+):
+    """Updates editable profile fields and optional constant vehicle number."""
+    full_name = payload.full_name.strip()
+    phone = (payload.phone or "").strip() or None
+    lang = payload.preferred_language or user.preferred_language
+
+    db.execute(
+        text(
+            """
+            UPDATE public.profiles
+               SET full_name = :full_name,
+                   phone = :phone,
+                   preferred_language = :lang
+             WHERE id = :uid
+            """
+        ),
+        {"uid": str(user.id), "full_name": full_name, "phone": phone, "lang": lang},
+    )
+
+    saved_vehicle: str | None = None
+    biz_id = str(_ensure_driver_business_id(db, user))
+    if payload.vehicle_number is not None:
+        reg_no = " ".join(payload.vehicle_number.strip().upper().split())
+        if reg_no:
+            if len(reg_no) < 4:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Please enter a valid vehicle number (e.g. TN 37 AB 1234).",
+                )
+            existing = db.execute(
+                text(
+                    """
+                    SELECT id
+                      FROM public.vehicles
+                     WHERE business_id = :bid AND deleted_at IS NULL
+                     ORDER BY updated_at DESC, created_at DESC
+                     LIMIT 1
+                    """
+                ),
+                {"bid": biz_id},
+            ).fetchone()
+            if existing:
+                db.execute(
+                    text(
+                        """
+                        UPDATE public.vehicles
+                           SET registration_no = :reg_no,
+                               is_active = TRUE
+                         WHERE id = :vid
+                        """
+                    ),
+                    {"vid": str(existing[0]), "reg_no": reg_no},
+                )
+            else:
+                db.execute(
+                    text(
+                        """
+                        INSERT INTO public.vehicles (business_id, registration_no, vehicle_name, fuel_type, is_active)
+                        VALUES (:bid, :reg_no, :vname, 'Diesel', TRUE)
+                        """
+                    ),
+                    {"bid": biz_id, "reg_no": reg_no, "vname": f"{full_name} Tempo"},
+                )
+            saved_vehicle = reg_no
+    else:
+        row = db.execute(
+            text(
+                """
+                SELECT registration_no
+                  FROM public.vehicles
+                 WHERE business_id = :bid AND deleted_at IS NULL AND is_active = TRUE
+                 ORDER BY updated_at DESC, created_at DESC
+                 LIMIT 1
+                """
+            ),
+            {"bid": biz_id},
+        ).fetchone()
+        saved_vehicle = str(row[0]) if row and row[0] else None
+
+    db.commit()
+    return {
+        "id": str(user.id),
+        "email": user.email,
+        "full_name": full_name,
+        "phone": phone,
+        "preferred_language": lang,
+        "role": user.role,
+        "vehicle_number": saved_vehicle,
+    }
+
+
 @router.get("/sync/all")
 def fetch_all_driver_records(
     user: AuthenticatedUser = Depends(require_role("driver")),

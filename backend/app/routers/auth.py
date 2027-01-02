@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
-from sqlalchemy import func
+from sqlalchemy import func, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -124,7 +124,118 @@ def _clear_auth_cookies(response: Response) -> None:
     response.delete_cookie(CSRF_COOKIE, path="/")
 
 
-def _to_user_response(app_user: AppUser, profile: Profile) -> UserProfileResponse:
+def _normalize_vehicle_number(raw: str | None) -> str | None:
+    cleaned = " ".join((raw or "").strip().upper().split())
+    return cleaned if len(cleaned) >= 4 else None
+
+
+def _get_driver_vehicle_number(db: Session, user_id: uuid.UUID) -> str | None:
+    try:
+        row = db.execute(
+            text(
+                """
+                SELECT v.registration_no
+                  FROM public.vehicles v
+                  JOIN public.business_members bm ON bm.business_id = v.business_id
+                 WHERE bm.user_id = :uid
+                   AND bm.is_active = TRUE
+                   AND v.deleted_at IS NULL
+                   AND v.is_active = TRUE
+                 ORDER BY v.updated_at DESC, v.created_at DESC
+                 LIMIT 1
+                """
+            ),
+            {"uid": str(user_id)},
+        ).fetchone()
+        return str(row[0]) if row and row[0] else None
+    except Exception:
+        return None
+
+
+def _upsert_driver_vehicle_number(
+    db: Session,
+    *,
+    user_id: uuid.UUID,
+    full_name: str,
+    vehicle_number: str,
+) -> str:
+    reg_no = vehicle_number.strip().upper()
+    row = db.execute(
+        text(
+            """
+            SELECT business_id
+              FROM public.business_members
+             WHERE user_id = :uid AND is_active = TRUE
+             ORDER BY created_at ASC
+             LIMIT 1
+            """
+        ),
+        {"uid": str(user_id)},
+    ).fetchone()
+    if row:
+        biz_id = row[0]
+    else:
+        biz_name = (full_name.strip() or "Driver") + " Transport"
+        created = db.execute(
+            text(
+                """
+                INSERT INTO public.businesses (name, currency, location)
+                VALUES (:name, 'INR', 'Tamil Nadu, India')
+                RETURNING id
+                """
+            ),
+            {"name": biz_name},
+        ).fetchone()
+        biz_id = created[0]
+        db.execute(
+            text(
+                """
+                INSERT INTO public.business_members (business_id, user_id, role, is_active)
+                VALUES (:bid, :uid, 'owner', TRUE)
+                ON CONFLICT (business_id, user_id) DO NOTHING
+                """
+            ),
+            {"bid": str(biz_id), "uid": str(user_id)},
+        )
+
+    existing_vehicle = db.execute(
+        text(
+            """
+            SELECT id
+              FROM public.vehicles
+             WHERE business_id = :bid AND deleted_at IS NULL
+             ORDER BY updated_at DESC, created_at DESC
+             LIMIT 1
+            """
+        ),
+        {"bid": str(biz_id)},
+    ).fetchone()
+    if existing_vehicle:
+        db.execute(
+            text(
+                """
+                UPDATE public.vehicles
+                   SET registration_no = :reg_no,
+                       is_active = TRUE
+                 WHERE id = :vid
+                """
+            ),
+            {"vid": str(existing_vehicle[0]), "reg_no": reg_no},
+        )
+    else:
+        db.execute(
+            text(
+                """
+                INSERT INTO public.vehicles (business_id, registration_no, vehicle_name, fuel_type, is_active)
+                VALUES (:bid, :reg_no, :vname, 'Diesel', TRUE)
+                """
+            ),
+            {"bid": str(biz_id), "reg_no": reg_no, "vname": f"{full_name.strip() or 'Driver'} Tempo"},
+        )
+    return reg_no
+
+
+def _to_user_response(app_user: AppUser, profile: Profile, vehicle_number: str | None = None) -> UserProfileResponse:
     return UserProfileResponse(
         id=profile.id,
         email=app_user.email,
@@ -134,6 +245,7 @@ def _to_user_response(app_user: AppUser, profile: Profile) -> UserProfileRespons
         preferred_language=profile.preferred_language,
         is_active=profile.is_active,
         is_email_verified=app_user.is_email_verified,
+        vehicle_number=vehicle_number,
     )
 
 
@@ -224,6 +336,14 @@ def register(payload: RegisterRequest, request: Request, db: Session = Depends(g
         db.flush()
         db.add(app_user)
         db.flush()
+        veh_no = _normalize_vehicle_number(payload.vehicle_number)
+        if veh_no:
+            _upsert_driver_vehicle_number(
+                db,
+                user_id=user_id,
+                full_name=profile.full_name,
+                vehicle_number=veh_no,
+            )
         _audit(db, "REGISTER", "success", user_id=user_id, metadata={"role": "driver"})
         db.commit()
     except IntegrityError as exc:
@@ -393,19 +513,20 @@ def login(
     db.commit()
 
     access_token = create_access_token(user.id, profile.platform_role, user.token_version)
+    veh_no = _get_driver_vehicle_number(db, user.id) if profile.platform_role == "driver" else None
     if is_web:
         _set_auth_cookies(response, raw_refresh, family_id)
         return AuthTokenResponse(
             access_token=access_token,
             expires_in=settings.access_token_expire_minutes * 60,
             refresh_token=None,
-            user=_to_user_response(user, profile),
+            user=_to_user_response(user, profile, vehicle_number=veh_no),
         )
     return AuthTokenResponse(
         access_token=access_token,
         expires_in=settings.access_token_expire_minutes * 60,
         refresh_token=raw_refresh,
-        user=_to_user_response(user, profile),
+        user=_to_user_response(user, profile, vehicle_number=veh_no),
     )
 
 
@@ -491,19 +612,20 @@ def refresh_tokens(
     db.commit()
 
     access_token = create_access_token(user.id, profile.platform_role, user.token_version)
+    veh_no = _get_driver_vehicle_number(db, user.id) if profile.platform_role == "driver" else None
     if using_cookie:
         _set_auth_cookies(response, new_raw, token_row.family_id)
         return AuthTokenResponse(
             access_token=access_token,
             expires_in=settings.access_token_expire_minutes * 60,
             refresh_token=None,
-            user=_to_user_response(user, profile),
+            user=_to_user_response(user, profile, vehicle_number=veh_no),
         )
     return AuthTokenResponse(
         access_token=access_token,
         expires_in=settings.access_token_expire_minutes * 60,
         refresh_token=new_raw,
-        user=_to_user_response(user, profile),
+        user=_to_user_response(user, profile, vehicle_number=veh_no),
     )
 
 
@@ -612,7 +734,8 @@ def reset_password(payload: ResetPasswordRequest, request: Request, db: Session 
 
 
 @router.get("/me", response_model=UserProfileResponse)
-def get_me(user: AuthenticatedUser = Depends(get_current_user)):
+def get_me(user: AuthenticatedUser = Depends(get_current_user), db: Session = Depends(get_db)):
+    veh_no = _get_driver_vehicle_number(db, user.id) if user.role == "driver" else None
     return UserProfileResponse(
         id=user.id,
         email=user.email,
@@ -622,6 +745,7 @@ def get_me(user: AuthenticatedUser = Depends(get_current_user)):
         preferred_language=user.preferred_language,
         is_active=user.is_active,
         is_email_verified=user.is_email_verified,
+        vehicle_number=veh_no,
     )
 
 

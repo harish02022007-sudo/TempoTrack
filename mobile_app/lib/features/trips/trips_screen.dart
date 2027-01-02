@@ -83,6 +83,45 @@ class _TripsScreenState extends State<TripsScreen> {
                         ),
                       ],
                     ),
+                    Builder(
+                      builder: (_) {
+                        final match = RegExp(
+                          r'\[Time:\s*([^\]]+)\]',
+                          caseSensitive: false,
+                        ).firstMatch(trip.notes);
+                        if (match == null) return const SizedBox.shrink();
+                        return Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                            decoration: BoxDecoration(
+                              color: AppColors.tealAccent.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(
+                                color: AppColors.tealAccent.withValues(alpha: 0.35),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.timer_outlined, size: 14, color: AppColors.tealAccent),
+                                const SizedBox(width: 6),
+                                Flexible(
+                                  child: Text(
+                                    match.group(1)!,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.tealAccent,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
                     const SizedBox(height: 6),
                     Text(
                       '${trip.pickupLocationType.labelLocalized(isTamil)} → ${trip.destinationLocationType.labelLocalized(isTamil)} • ${trip.tripCategory.labelLocalized(isTamil)}',

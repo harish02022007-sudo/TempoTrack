@@ -468,9 +468,14 @@ class _AnimatedDriverGreetingState extends State<_AnimatedDriverGreeting>
 
   String _resolveFirstName() {
     String raw = '';
+    final store = AppStringsScope.of(context).store;
     final apiUser = ApiClient.currentUser;
-    if (apiUser != null) {
-      raw = (apiUser['full_name'] ?? apiUser['email'] ?? '').toString();
+    if (apiUser != null && (apiUser['full_name']?.toString().trim().isNotEmpty ?? false)) {
+      raw = apiUser['full_name'].toString();
+    } else if (store.driverName.trim().isNotEmpty) {
+      raw = store.driverName;
+    } else if (apiUser != null) {
+      raw = (apiUser['email'] ?? '').toString();
     } else {
       final sbUser = SupabaseService.currentUser;
       if (sbUser != null) {
@@ -501,86 +506,92 @@ class _AnimatedDriverGreetingState extends State<_AnimatedDriverGreeting>
 
   @override
   Widget build(BuildContext context) {
-    final firstName = _resolveFirstName();
-    final (timeText, timeEmoji) = _timeGreeting();
+    final store = AppStringsScope.of(context).store;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    return FadeTransition(
-      opacity: _fade,
-      child: SlideTransition(
-        position: _slide,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
+    return AnimatedBuilder(
+      animation: store,
+      builder: (context, _) {
+        final firstName = _resolveFirstName();
+        final (timeText, timeEmoji) = _timeGreeting();
+        return FadeTransition(
+          opacity: _fade,
+          child: SlideTransition(
+            position: _slide,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Flexible(
-                  child: AnimatedBuilder(
-                    animation: _shimmerCtrl,
-                    builder: (context, child) {
-                      final shift = _shimmerCtrl.value * 2.0 - 0.5;
-                      return ShaderMask(
-                        blendMode: BlendMode.srcIn,
-                        shaderCallback: (bounds) => LinearGradient(
-                          colors: isDark
-                              ? const [
-                                  Colors.white,
-                                  AppColors.cyanAccent,
-                                  Colors.white,
-                                ]
-                              : const [
-                                  AppColors.deepNavy,
-                                  AppColors.primaryBlue,
-                                  AppColors.cyanAccent,
-                                  AppColors.deepNavy,
-                                ],
-                          stops: isDark
-                              ? const [0.0, 0.5, 1.0]
-                              : const [0.0, 0.45, 0.65, 1.0],
-                          begin: Alignment(shift - 0.6, 0),
-                          end: Alignment(shift + 0.6, 0),
-                        ).createShader(bounds),
-                        child: child,
-                      );
-                    },
-                    child: Text(
-                      widget.isTamil ? 'வணக்கம், $firstName!' : 'Hi, $firstName!',
-                      style: const TextStyle(
-                        fontSize: 25,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: -0.3,
+                Row(
+                  children: [
+                    Flexible(
+                      child: AnimatedBuilder(
+                        animation: _shimmerCtrl,
+                        builder: (context, child) {
+                          final shift = _shimmerCtrl.value * 2.0 - 0.5;
+                          return ShaderMask(
+                            blendMode: BlendMode.srcIn,
+                            shaderCallback: (bounds) => LinearGradient(
+                              colors: isDark
+                                  ? const [
+                                      Colors.white,
+                                      AppColors.cyanAccent,
+                                      Colors.white,
+                                    ]
+                                  : const [
+                                      AppColors.deepNavy,
+                                      AppColors.primaryBlue,
+                                      AppColors.cyanAccent,
+                                      AppColors.deepNavy,
+                                    ],
+                              stops: isDark
+                                  ? const [0.0, 0.5, 1.0]
+                                  : const [0.0, 0.45, 0.65, 1.0],
+                              begin: Alignment(shift - 0.6, 0),
+                              end: Alignment(shift + 0.6, 0),
+                            ).createShader(bounds),
+                            child: child,
+                          );
+                        },
+                        child: Text(
+                          widget.isTamil ? 'வணக்கம், $firstName!' : 'Hi, $firstName!',
+                          style: const TextStyle(
+                            fontSize: 25,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: -0.3,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
-                      overflow: TextOverflow.ellipsis,
                     ),
-                  ),
+                    const SizedBox(width: 8),
+                    AnimatedBuilder(
+                      animation: _waveCtrl,
+                      builder: (context, child) {
+                        final angle = math.sin(_waveCtrl.value * math.pi * 2) * 0.28;
+                        return Transform.rotate(
+                          angle: angle,
+                          alignment: Alignment.bottomCenter,
+                          child: child,
+                        );
+                      },
+                      child: const Text('👋', style: TextStyle(fontSize: 24)),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 8),
-                AnimatedBuilder(
-                  animation: _waveCtrl,
-                  builder: (context, child) {
-                    final angle = math.sin(_waveCtrl.value * math.pi * 2) * 0.28;
-                    return Transform.rotate(
-                      angle: angle,
-                      alignment: Alignment.bottomCenter,
-                      child: child,
-                    );
-                  },
-                  child: const Text('👋', style: TextStyle(fontSize: 24)),
+                const SizedBox(height: 3),
+                Text(
+                  '$timeText $timeEmoji  •  ${widget.isTamil ? 'பாதுகாப்பான பயணம் அமையட்டும் 🚚' : 'Have a safe drive today 🚚'}',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                    color: isDark ? Colors.white70 : AppColors.secondaryText,
+                  ),
                 ),
               ],
             ),
-            const SizedBox(height: 3),
-            Text(
-              '$timeText $timeEmoji  •  ${widget.isTamil ? 'பாதுகாப்பான பயணம் அமையட்டும் 🚚' : 'Have a safe drive today 🚚'}',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
-                color: isDark ? Colors.white70 : AppColors.secondaryText,
-              ),
-            ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 }

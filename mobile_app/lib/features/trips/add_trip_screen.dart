@@ -35,6 +35,8 @@ class _AddTripScreenState extends State<AddTripScreen> {
 
   DateTime _tripDate = DateTime.now();
   TimeOfDay _plannedTime = const TimeOfDay(hour: 9, minute: 0);
+  TimeOfDay? _startTime;
+  TimeOfDay? _endTime;
   TripCategory _category = TripCategory.industrialGoods;
   TripStatus _status = TripStatus.completed;
 
@@ -100,7 +102,28 @@ class _AddTripScreenState extends State<AddTripScreen> {
       _distanceCtrl.text = t.distanceKm.toString();
       _baseChargeCtrl.text = t.baseCharge.toString();
       _extraChargeCtrl.text = t.additionalCharge.toString();
-      _notesCtrl.text = t.notes;
+      final timeMatch = RegExp(
+        r'\[Time:\s*(\d{1,2}):(\d{2})\s*(AM|PM)\s*-\s*(\d{1,2}):(\d{2})\s*(AM|PM)[^\]]*\]\s*',
+        caseSensitive: false,
+      ).firstMatch(t.notes);
+      if (timeMatch != null) {
+        int to24(int h, String ap) {
+          final isPm = ap.toUpperCase() == 'PM';
+          if (h == 12) return isPm ? 12 : 0;
+          return isPm ? h + 12 : h;
+        }
+        _startTime = TimeOfDay(
+          hour: to24(int.parse(timeMatch.group(1)!), timeMatch.group(3)!),
+          minute: int.parse(timeMatch.group(2)!),
+        );
+        _endTime = TimeOfDay(
+          hour: to24(int.parse(timeMatch.group(4)!), timeMatch.group(6)!),
+          minute: int.parse(timeMatch.group(5)!),
+        );
+        _notesCtrl.text = t.notes.replaceFirst(timeMatch.group(0)!, '').trim();
+      } else {
+        _notesCtrl.text = t.notes;
+      }
       if (t.items.isNotEmpty) {
         for (final row in _goodsRows) {
           row.dispose();
@@ -162,6 +185,59 @@ class _AddTripScreenState extends State<AddTripScreen> {
       initialTime: _plannedTime,
     );
     if (picked != null) setState(() => _plannedTime = picked);
+  }
+
+  Future<void> _pickStartTime() async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: _startTime ?? TimeOfDay.now(),
+    );
+    if (picked != null) setState(() => _startTime = picked);
+  }
+
+  Future<void> _pickEndTime() async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: _endTime ?? _startTime ?? TimeOfDay.now(),
+    );
+    if (picked != null) setState(() => _endTime = picked);
+  }
+
+  int? get _durationMinutes {
+    final s = _startTime;
+    final e = _endTime;
+    if (s == null || e == null) return null;
+    var diff = (e.hour * 60 + e.minute) - (s.hour * 60 + s.minute);
+    if (diff < 0) diff += 24 * 60; // overnight trip wrap
+    return diff;
+  }
+
+  String _formatDuration(int mins, {required bool isTamil}) {
+    final h = mins ~/ 60;
+    final m = mins % 60;
+    if (isTamil) {
+      if (h == 0) return '$m நிமி';
+      if (m == 0) return '$h மணி';
+      return '$h மணி $m நிமி';
+    }
+    if (h == 0) return '${m}m';
+    if (m == 0) return '${h}h';
+    return '${h}h ${m}m';
+  }
+
+  String _composeNotesWithDuration(String rawNotes) {
+    final cleaned = rawNotes
+        .replaceAll(
+          RegExp(r'\[Time:\s*\d{1,2}:\d{2}\s*(AM|PM)\s*-\s*\d{1,2}:\d{2}\s*(AM|PM)[^\]]*\]\s*',
+              caseSensitive: false),
+          '',
+        )
+        .trim();
+    final mins = _durationMinutes;
+    if (_startTime == null || _endTime == null || mins == null) return cleaned;
+    final tag =
+        '[Time: ${_formatTime(_startTime!)} - ${_formatTime(_endTime!)} (${_formatDuration(mins, isTamil: false)})]';
+    return cleaned.isEmpty ? tag : '$tag $cleaned';
   }
 
   String _formatTime(TimeOfDay t) {
@@ -383,7 +459,7 @@ class _AddTripScreenState extends State<AddTripScreen> {
           distanceKm: double.parse(_distanceCtrl.text.trim()),
           baseCharge: double.parse(_baseChargeCtrl.text.trim()),
           additionalCharge: double.tryParse(_extraChargeCtrl.text.trim()) ?? 0,
-          notes: _notesCtrl.text,
+          notes: _composeNotesWithDuration(_notesCtrl.text),
         );
         Navigator.of(context).pop();
         ScaffoldMessenger.of(context).showSnackBar(
@@ -420,13 +496,15 @@ class _AddTripScreenState extends State<AddTripScreen> {
         baseCharge: double.parse(_baseChargeCtrl.text.trim()),
         additionalCharge: double.tryParse(_extraChargeCtrl.text.trim()) ?? 0,
         status: _status,
-        notes: _notesCtrl.text,
+        notes: _composeNotesWithDuration(_notesCtrl.text),
       );
 
       for (final row in _goodsRows) {
         row.dispose();
       }
       setState(() {
+        _startTime = null;
+        _endTime = null;
         _pickupCustomerId = null;
         _destCustomerId = null;
         _pickupSavedKey = null;
@@ -794,6 +872,87 @@ class _AddTripScreenState extends State<AddTripScreen> {
                         if (v != null) setState(() => _category = v);
                       },
                     ),
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: InkWell(
+                            onTap: _pickStartTime,
+                            borderRadius: BorderRadius.circular(12),
+                            child: InputDecorator(
+                              decoration: _fieldDecoration(
+                                label: isTamil ? 'தொடக்க நேரம்' : 'Start Time',
+                                icon: Icons.play_circle_outline_rounded,
+                              ),
+                              child: Text(
+                                _startTime != null
+                                    ? _formatTime(_startTime!)
+                                    : (isTamil ? 'தேர்ந்தெடு' : 'Select'),
+                                style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: InkWell(
+                            onTap: _pickEndTime,
+                            borderRadius: BorderRadius.circular(12),
+                            child: InputDecorator(
+                              decoration: _fieldDecoration(
+                                label: isTamil ? 'முடிவு நேரம்' : 'End Time',
+                                icon: Icons.stop_circle_outlined,
+                              ),
+                              child: Text(
+                                _endTime != null
+                                    ? _formatTime(_endTime!)
+                                    : (isTamil ? 'தேர்ந்தெடு' : 'Select'),
+                                style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (_durationMinutes != null) ...[
+                      const SizedBox(height: 10),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                        decoration: BoxDecoration(
+                          color: AppColors.tealAccent.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: AppColors.tealAccent.withValues(alpha: 0.4)),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.timer_outlined, size: 18, color: AppColors.tealAccent),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                isTamil
+                                    ? 'மொத்த பயண நேரம்: ${_formatDuration(_durationMinutes!, isTamil: true)}'
+                                    : 'Calculated Duration: ${_formatDuration(_durationMinutes!, isTamil: false)}',
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.tealAccent,
+                                ),
+                              ),
+                            ),
+                            IconButton(
+                              visualDensity: VisualDensity.compact,
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(),
+                              onPressed: () => setState(() {
+                                _startTime = null;
+                                _endTime = null;
+                              }),
+                              icon: const Icon(Icons.close_rounded, size: 16),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
